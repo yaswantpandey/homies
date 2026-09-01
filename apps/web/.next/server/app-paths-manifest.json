@@ -1,0 +1,4 @@
+{
+  "/manifest.json/route": "app/manifest.json/route.js",
+  "/(customer)/page": "app/(customer)/page.js"
+}

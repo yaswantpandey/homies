@@ -1,0 +1,19 @@
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import { CartDrawer } from "@/components/layout/CartDrawer";
+import { AuthProvider } from "@/components/auth/AuthProvider";
+import { BottomNav } from "@/components/layout/BottomNav";
+import { MobileCartBar } from "@/components/layout/MobileCartBar";
+
+export default function CustomerLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <AuthProvider>
+      <Navbar />
+      <CartDrawer />
+      <main className="min-h-[calc(100vh-64px)] pb-16 md:pb-0">{children}</main>
+      <MobileCartBar />
+      <BottomNav />
+      <Footer />
+    </AuthProvider>
+  );
+}

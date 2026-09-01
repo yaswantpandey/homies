@@ -1,0 +1,44 @@
+
+> web@0.1.0 build
+> next build
+
+  ▲ Next.js 14.2.5
+  - Environments: .env.local
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/16) ...
+   Generating static pages (4/16) 
+   Generating static pages (8/16) 
+   Generating static pages (12/16) 
+ ✓ Generating static pages (16/16)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+┌ ○ /                                    10.5 kB         136 kB
+├ ○ /_not-found                          873 B          88.1 kB
+├ ƒ /api/ai/analyze                      0 B                0 B
+├ ○ /auth                                4.28 kB         130 kB
+├ ○ /booking                             4.68 kB         129 kB
+├ ○ /bookings                            2.6 kB          114 kB
+├ ○ /dashboard                           1.42 kB         113 kB
+├ ○ /finance                             823 B           113 kB
+├ ○ /health-card                         5.91 kB         118 kB
+├ ○ /manifest.json                       0 B                0 B
+├ ○ /orders                              5.82 kB         128 kB
+├ ƒ /services/[category]                 7.75 kB         139 kB
+├ ○ /worker                              138 B          87.4 kB
+├ ○ /worker/register                     9.8 kB          133 kB
+└ ○ /workers                             3.83 kB         116 kB
++ First Load JS shared by all            87.2 kB
+  ├ chunks/1dd3208c-abd57cf86dc1ebbe.js  53.6 kB
+  ├ chunks/286-b6566c475e8db895.js       31.5 kB
+  └ other shared chunks (total)          2.06 kB
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
