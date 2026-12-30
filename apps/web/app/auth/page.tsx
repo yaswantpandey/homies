@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
-import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { getSupabaseBrowserClient, hasSupabasePublicConfig } from "@/lib/supabase";
 import { useAuthStore, type LoginMethod } from "@/lib/store";
 import { isServerAuthReady } from "@/lib/server-health";
 import { HomiesLogo } from "@/components/ui/HomiesLogo";
@@ -85,11 +85,46 @@ export default function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
   const [formLoading, setFormLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const anyBusy = googleLoading || formLoading;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const errParam = new URLSearchParams(window.location.search).get("error");
+    if (errParam === "oauth_callback_failed" || errParam === "oauth_exchange_failed") {
+      setError("Google sign-in could not be completed. Please try again or use Email & Password.");
+    }
+
+    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const sbKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+    if (!hasSupabasePublicConfig() || !sbUrl || !sbKey) {
+      setGoogleEnabled(false);
+      return;
+    }
+
+    let active = true;
+    fetch(`${sbUrl}/auth/v1/settings`, {
+      headers: { apikey: sbKey },
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { external?: { google?: boolean } } | null) => {
+        if (active && json?.external && typeof json.external.google === "boolean") {
+          setGoogleEnabled(json.external.google);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const completeSupabaseLogin = async (
     sbUser: SupabaseUser,
@@ -167,11 +202,48 @@ export default function AuthPage() {
   };
 
   const handleGoogleLogin = async () => {
-    setGoogleLoading(true);
     setError("");
     setNotice("");
+
+    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+    const sbKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+
+    if (!sbUrl || !sbKey) {
+      setError("Supabase auth configuration is missing. Contact support or try later.");
+      return;
+    }
+
+    setGoogleLoading(true);
     setStoreLoading(true);
     try {
+      let isGoogleReady = googleEnabled;
+      if (isGoogleReady === null) {
+        const res = await fetch(`${sbUrl}/auth/v1/settings`, {
+          headers: { apikey: sbKey },
+          cache: "no-store",
+        }).catch(() => null);
+        if (res && res.ok) {
+          const settingsJson = (await res.json().catch(() => null)) as {
+            external?: { google?: boolean };
+          } | null;
+          if (typeof settingsJson?.external?.google === "boolean") {
+            isGoogleReady = settingsJson.external.google;
+            setGoogleEnabled(isGoogleReady);
+          }
+        }
+      }
+
+      if (isGoogleReady === false) {
+        setError(
+          "Google Sign-In is not enabled in Supabase yet (Client ID/Secret missing). Please sign in or Create Account below using Gmail & Password."
+        );
+        setGoogleLoading(false);
+        setStoreLoading(false);
+        return;
+      }
+
       const supabase = getSupabaseBrowserClient();
       const nextUrl = getSafeNextUrl();
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;

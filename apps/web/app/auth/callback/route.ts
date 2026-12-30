@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import type { EmailOtpType } from "@supabase/supabase-js";
 
 function getSafeNextPath(raw: string | null): string {
   const candidate = raw?.trim();
@@ -21,10 +22,21 @@ function getSafeNextPath(raw: string | null): string {
   }
 }
 
-// GET /auth/callback — Exchanges Supabase PKCE OAuth authorization code for session cookies
+const VALID_OTP_TYPES = new Set<EmailOtpType>([
+  "signup",
+  "invite",
+  "magiclink",
+  "recovery",
+  "email_change",
+  "email",
+]);
+
+// GET /auth/callback — Exchanges Supabase PKCE code or email verification token_hash for session cookies
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
+  const tokenHash = url.searchParams.get("token_hash");
+  const rawType = url.searchParams.get("type") as EmailOtpType | null;
   const safeNext = getSafeNextPath(url.searchParams.get("next"));
   const origin = url.origin;
 
@@ -34,7 +46,7 @@ export async function GET(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
     "";
 
-  if (!code || !supabaseUrl || !supabaseKey) {
+  if (!supabaseUrl || !supabaseKey) {
     return NextResponse.redirect(`${origin}/auth?error=oauth_callback_failed`);
   }
 
@@ -52,10 +64,24 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) {
-    return NextResponse.redirect(`${origin}/auth?error=oauth_exchange_failed`);
+  if (code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) {
+      return NextResponse.redirect(`${origin}/auth?error=oauth_exchange_failed`);
+    }
+    return response;
   }
 
-  return response;
+  if (tokenHash && rawType && VALID_OTP_TYPES.has(rawType)) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: rawType,
+    });
+    if (error) {
+      return NextResponse.redirect(`${origin}/auth?error=oauth_exchange_failed`);
+    }
+    return response;
+  }
+
+  return NextResponse.redirect(`${origin}/auth?error=oauth_callback_failed`);
 }

@@ -89,7 +89,7 @@ export default function AdminLoginPage() {
           <div className="mb-4 rounded-xl bg-amber-500/15 border border-amber-400/35 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-100">
             <InfoOutlinedIcon sx={{ fontSize: 16 }} className="text-amber-300 shrink-0 mt-0.5" />
             <span>
-              Server Admin setup pending: set <code className="font-mono font-bold">SUPABASE_SECRET_KEY</code> in Vercel to verify admin sessions.
+              Server Admin setup pending: set <code className="font-mono font-bold">SUPABASE_SECRET_KEY</code> in your hosting environment to verify admin sessions.
             </span>
           </div>
         )}
