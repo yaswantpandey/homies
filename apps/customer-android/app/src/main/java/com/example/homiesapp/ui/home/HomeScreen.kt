@@ -547,22 +547,35 @@ private fun DealGridCard(
                 minLines = 2,
             )
 
-            // Green ★ rating pill
+            // Green ★ rating pill (only when verified reviews exist)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Surface(shape = RoundedCornerShape(4.dp), color = FkGreen) {
-                    Row(
-                        Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text("${service.rating}", color = White, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        Icon(Icons.Filled.Star, null, tint = White, modifier = Modifier.size(10.dp))
+                if (service.reviewCount > 0 && service.rating > 0f) {
+                    Surface(shape = RoundedCornerShape(4.dp), color = FkGreen) {
+                        Row(
+                            Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text("${service.rating}", color = White, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                            Icon(Icons.Filled.Star, null, tint = White, modifier = Modifier.size(10.dp))
+                        }
+                    }
+                    Text("(${service.reviewCount})", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                } else {
+                    Surface(shape = RoundedCornerShape(4.dp), color = FkBlueLight) {
+                        Text(
+                            "New · Verified",
+                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FkBlue,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                        )
                     }
                 }
-                Text("(${service.reviewCount})", style = MaterialTheme.typography.labelSmall, color = TextMuted)
             }
 
             // Price + compact ADD button

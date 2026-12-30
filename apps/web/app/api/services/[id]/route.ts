@@ -5,6 +5,8 @@ import { mapServiceRow } from "@/lib/mappers";
 import { isPlainObject, isValidDocId } from "@/lib/security";
 import { getSupabaseAdmin, getSupabaseServerPublic } from "@/lib/supabase-admin";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: { id: string } }
@@ -21,10 +23,14 @@ export async function GET(
         .eq("id", params.id)
         .maybeSingle();
       if (!error && data) {
-        return NextResponse.json({
-          success: true,
-          service: mapServiceRow(data as Record<string, unknown>),
-        });
+        return NextResponse.json(
+          {
+            success: true,
+            service: mapServiceRow(data as Record<string, unknown>),
+            source: "supabase",
+          },
+          { headers: { "Cache-Control": "private, no-store" } }
+        );
       }
       if (!error && !data) {
         return NextResponse.json(

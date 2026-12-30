@@ -17,4 +17,5 @@ export type {
   Transaction,
   AIAnalysisResult,
   AdminMetrics,
+  ServiceReview,
 } from "@homies/types";

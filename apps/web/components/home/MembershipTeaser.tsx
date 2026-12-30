@@ -9,8 +9,12 @@ import { useLiveCatalog } from "@/lib/use-catalog";
 
 export function MembershipTeaser() {
   const { membershipPlans } = useLiveCatalog();
+  const freePlan = membershipPlans.find((p) => p.id === "FREE");
   const smartPlan = membershipPlans.find((p) => p.id === "SMART_CARE");
   const familyPlan = membershipPlans.find((p) => p.id === "FAMILY_CARE_PLUS");
+  const smartPct = smartPlan?.discountPercent ?? 10;
+  const familyPct = familyPlan?.discountPercent ?? 20;
+  const maxPct = Math.max(smartPct, familyPct);
 
   return (
     <div className="h-full bg-surface border border-line rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-card min-w-0">
@@ -21,7 +25,7 @@ export function MembershipTeaser() {
         </div>
 
         <h3 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
-          Save up to 20% on every booking
+          Save up to {maxPct}% on every booking
         </h3>
         <p className="text-xs sm:text-sm text-ink-secondary mt-1.5 leading-relaxed">
           Annual home care plans with member labor discounts, priority arrival windows, and
@@ -35,12 +39,12 @@ export function MembershipTeaser() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-ink">{smartPlan.name}</span>
                 <span className="text-xs font-extrabold text-primary">
-                  ₹{smartPlan.price}/yr
+                  ₹{smartPlan.price.toLocaleString("en-IN")}/yr
                 </span>
               </div>
               <p className="text-[11px] text-ink-secondary mt-1 flex items-center gap-1">
                 <CheckCircleOutlineIcon className="text-primary" style={{ fontSize: 13 }} />
-                <span>10% labor off · 6m warranty</span>
+                <span>{smartPct}% labor off · 6m warranty</span>
               </p>
             </div>
           )}
@@ -50,12 +54,12 @@ export function MembershipTeaser() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-ink">{familyPlan.name}</span>
                 <span className="text-xs font-extrabold text-primary">
-                  ₹{familyPlan.price}/yr
+                  ₹{familyPlan.price.toLocaleString("en-IN")}/yr
                 </span>
               </div>
               <p className="text-[11px] text-ink-secondary mt-1 flex items-center gap-1">
                 <CheckCircleOutlineIcon className="text-primary" style={{ fontSize: 13 }} />
-                <span>20% labor off · 1-yr warranty</span>
+                <span>{familyPct}% labor off · 1-yr warranty</span>
               </p>
             </div>
           )}
@@ -64,7 +68,7 @@ export function MembershipTeaser() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
         <span className="text-xs font-medium text-ink-secondary">
-          Plans starting at ₹0 (Free tier included)
+          Plans starting at ₹{(freePlan?.price ?? 0).toLocaleString("en-IN")} (Free tier included)
         </span>
         <Link
           href="/membership"

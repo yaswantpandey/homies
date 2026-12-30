@@ -3,7 +3,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CartItem, Service, User, Address, MembershipTier } from "@/lib/types";
-import { MEMBERSHIP_DISCOUNT, CITY_CONFIG } from "@/lib/constants";
+import { CITY_CONFIG } from "@/lib/constants";
+import { getMembershipDiscountPercent, type PricingPlanLike } from "@/lib/pricing-helpers";
 
 // ─── Cart Store ────────────────────────────────────────────────────────────
 
@@ -19,6 +20,7 @@ interface CartStore {
   sessionAddresses: Address[];
   scheduledDate: string | null;
   scheduledSlot: string | null;
+  couponCode: string | null;
 
   addItem: (service: Service) => void;
   removeItem: (serviceId: string) => void;
@@ -34,12 +36,14 @@ interface CartStore {
   setPincode: (pincode: string, locality: string) => void;
   setAddress: (address: Address) => void;
   setSchedule: (date: string, slot: string) => void;
+  setCouponCode: (code: string | null) => void;
+  syncCartPrices: (services: Service[]) => void;
 
   // Computed
   totalItems: () => number;
   subtotal: () => number;
   mrpTotal: () => number;
-  discountedTotal: (tier: MembershipTier) => number;
+  discountedTotal: (tier: MembershipTier, plans?: ReadonlyArray<PricingPlanLike> | null) => number;
 }
 
 export const useCartStore = create<CartStore>()(
@@ -56,6 +60,7 @@ export const useCartStore = create<CartStore>()(
       sessionAddresses: [],
       scheduledDate: null,
       scheduledSlot: null,
+      couponCode: null,
 
       addItem: (service) => {
         const existing = get().items.find((i) => i.service.id === service.id);
@@ -127,13 +132,72 @@ export const useCartStore = create<CartStore>()(
 
       clearRecentSearches: () => set({ recentSearches: [] }),
 
-      clearCart: () => set({ items: [], scheduledDate: null, scheduledSlot: null }),
+      clearCart: () => set({ items: [], scheduledDate: null, scheduledSlot: null, couponCode: null }),
 
       setPincode: (pincode, locality) => set({ pincode, locality, selectedAddress: null }),
 
       setAddress: (address) => set({ selectedAddress: address, pincode: address.pincode, locality: "Prayagraj" }),
 
       setSchedule: (date, slot) => set({ scheduledDate: date, scheduledSlot: slot }),
+
+      setCouponCode: (couponCode) =>
+        set({ couponCode: couponCode ? couponCode.trim().toUpperCase() : null }),
+
+      syncCartPrices: (services) => {
+        if (!Array.isArray(services) || services.length === 0) return;
+        const liveById = new Map(services.map((svc) => [svc.id, svc]));
+        const curItems = get().items;
+        const curSaved = get().savedForLater;
+
+        let changed = false;
+        const nextItems: CartItem[] = [];
+        for (const item of curItems) {
+          const fresh = liveById.get(item.service.id);
+          if (!fresh) {
+            changed = true;
+            continue;
+          }
+          if (
+            fresh.basePrice !== item.service.basePrice ||
+            fresh.discountedPrice !== item.service.discountedPrice ||
+            fresh.name !== item.service.name ||
+            fresh.duration !== item.service.duration ||
+            fresh.rating !== item.service.rating ||
+            fresh.reviewCount !== item.service.reviewCount ||
+            fresh.imageUrl !== item.service.imageUrl
+          ) {
+            changed = true;
+            nextItems.push({ service: fresh, quantity: item.quantity });
+          } else {
+            nextItems.push(item);
+          }
+        }
+
+        const nextSaved: Service[] = [];
+        for (const svc of curSaved) {
+          const fresh = liveById.get(svc.id);
+          if (!fresh) {
+            changed = true;
+            continue;
+          }
+          if (
+            fresh.basePrice !== svc.basePrice ||
+            fresh.discountedPrice !== svc.discountedPrice ||
+            fresh.name !== svc.name ||
+            fresh.rating !== svc.rating ||
+            fresh.reviewCount !== svc.reviewCount
+          ) {
+            changed = true;
+            nextSaved.push(fresh);
+          } else {
+            nextSaved.push(svc);
+          }
+        }
+
+        if (changed) {
+          set({ items: nextItems, savedForLater: nextSaved });
+        }
+      },
 
       totalItems: () => get().items.reduce((sum, i) => sum + i.quantity, 0),
 
@@ -146,10 +210,10 @@ export const useCartStore = create<CartStore>()(
       mrpTotal: () =>
         get().items.reduce((sum, i) => sum + i.service.basePrice * i.quantity, 0),
 
-      discountedTotal: (tier: MembershipTier) => {
+      discountedTotal: (tier: MembershipTier, plans?: ReadonlyArray<PricingPlanLike> | null) => {
         const sub = get().subtotal();
-        const disc = MEMBERSHIP_DISCOUNT[tier] ?? 0;
-        return Math.round(sub * (1 - disc));
+        const discPct = getMembershipDiscountPercent(tier, plans);
+        return Math.round(sub * (1 - discPct / 100));
       },
     }),
     {

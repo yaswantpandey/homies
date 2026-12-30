@@ -51,10 +51,10 @@ object ApiService {
                         conn.connectTimeout = 10000
                         conn.readTimeout = 30000
                         conn.instanceFollowRedirects = false
-                        conn.useCaches = isPublicGet
+                        conn.useCaches = false
                         conn.setRequestProperty("Accept", "application/json")
                         if (isPublicGet) {
-                            conn.setRequestProperty("Cache-Control", "max-age=120, max-stale=600")
+                            conn.setRequestProperty("Cache-Control", "no-cache")
                         }
                         if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
                         if (idempotencyKey != null) conn.setRequestProperty("Idempotency-Key", idempotencyKey)
@@ -103,7 +103,7 @@ object ApiService {
     }
 
     suspend fun fetchServices(): List<Service>? {
-        val raw = request("/services") ?: return null
+        val raw = request("/services?fresh=1") ?: return null
         return try {
             val json = JSONObject(raw)
             if (!json.optBoolean("success")) return null
@@ -132,8 +132,8 @@ object ApiService {
                         basePrice = obj.getInt("basePrice"),
                         discountedPrice = if (obj.has("discountedPrice") && !obj.isNull("discountedPrice")) obj.getInt("discountedPrice") else null,
                         durationMinutes = obj.optInt("duration", 60),
-                        rating = obj.optDouble("rating", 4.8).toFloat(),
-                        reviewCount = obj.optInt("reviewCount", 1000),
+                        rating = obj.optDouble("rating", 0.0).toFloat(),
+                        reviewCount = obj.optInt("reviewCount", 0),
                         inclusions = inclusions,
                         exclusions = exclusions,
                         isMostBooked = obj.optBoolean("isMostBooked", false)

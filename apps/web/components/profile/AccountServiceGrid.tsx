@@ -3,9 +3,9 @@
 import Link from "next/link";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
-import StarIcon from "@mui/icons-material/Star";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import HandymanOutlinedIcon from "@mui/icons-material/HandymanOutlined";
+import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 import { clsx } from "clsx";
 import type { Service } from "@/lib/types";
 import { useCartStore } from "@/lib/store";
@@ -100,10 +100,7 @@ export function AccountServiceGrid({
               </div>
 
               <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary min-w-0">
-                <span className="inline-flex items-center gap-0.5 font-semibold text-ink shrink-0">
-                  <StarIcon className="text-accent" style={{ fontSize: 13 }} />
-                  {s.rating.toFixed(1)}
-                </span>
+                <ServiceRatingBadge rating={s.rating} reviewCount={s.reviewCount} compact />
                 <span>·</span>
                 <span className="truncate">{s.duration} min</span>
               </div>

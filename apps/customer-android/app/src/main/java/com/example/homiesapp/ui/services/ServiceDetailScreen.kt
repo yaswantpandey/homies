@@ -260,7 +260,12 @@ fun ServiceDetailScreen(
                     }
                     // Rating + Duration chips
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        InfoChip(Icons.Filled.Star, "${service.rating} · ${service.reviewCount} reviews", FkYellow)
+                        val ratingLabel = if (service.reviewCount > 0 && service.rating > 0f) {
+                            "${service.rating} · ${service.reviewCount} reviews"
+                        } else {
+                            "New · Verified Service"
+                        }
+                        InfoChip(Icons.Filled.Star, ratingLabel, FkYellow)
                         InfoChip(Icons.Filled.Schedule, "${service.durationMinutes} min", White)
                     }
                 }

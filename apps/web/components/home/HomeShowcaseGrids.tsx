@@ -3,9 +3,9 @@
 import React from "react";
 import Link from "next/link";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import StarIcon from "@mui/icons-material/Star";
 import { useLiveCatalog } from "@/lib/use-catalog";
 import { useCartStore } from "@/lib/store";
+import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
 const SHOWCASE_BLOCKS = [
   {
@@ -128,10 +128,11 @@ export function HomeShowcaseGrids() {
                         </p>
                         <div className="flex items-center justify-between gap-1 mt-1">
                           <span className="text-xs font-bold text-primary">₹{price}</span>
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-ink-secondary">
-                            <StarIcon className="text-accent" style={{ fontSize: 12 }} />
-                            {service.rating.toFixed(1)}
-                          </span>
+                          <ServiceRatingBadge
+                            rating={service.rating}
+                            reviewCount={service.reviewCount}
+                            compact
+                          />
                         </div>
                       </div>
                     </Link>

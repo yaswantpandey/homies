@@ -2558,3 +2558,143 @@ test("120 worker/kyc-upload: validates auth, size, magic bytes and stores under 
   assert.equal(supabase.storageObjects.has(`kyc-documents/${ok.body.path}`), true);
   assert.equal(supabase.tables.get("workers").get("customer-1").kyc_status, "PENDING");
 });
+
+test("121 catalog defaults: fallback SERVICES contain zero fabricated ratings or review counts", () => {
+  const { SERVICES } = load("lib/constants.ts");
+  assert.equal(SERVICES.length, 22);
+  for (const svc of SERVICES) {
+    assert.equal(svc.rating, 0, `${svc.id} should not hardcode a fake rating`);
+    assert.equal(svc.reviewCount, 0, `${svc.id} should not hardcode a fake reviewCount`);
+  }
+});
+
+test("122 reviews: GET/POST enforce verified completed booking ownership, block duplicates (409), and update aggregates", async () => {
+  const supabase = createSupabaseMock({
+    profiles: {
+      "customer-1": { id: "customer-1", name: "Priya Verma" },
+    },
+    services: {
+      s10: { id: "s10", name: "AC Service", category: "appliances", base_price: 699, rating: 0, review_count: 0 },
+    },
+    workers: {
+      w1: { id: "w1", name: "Ramesh Kumar", rating: 0 },
+    },
+    bookings: {
+      bk_open: {
+        id: "bk_open",
+        user_id: "customer-1",
+        service_id: "s10",
+        worker_id: "w1",
+        status: "JOB_STARTED",
+      },
+      bk_done: {
+        id: "bk_done",
+        user_id: "customer-1",
+        service_id: "s10",
+        worker_id: "w1",
+        status: "JOB_COMPLETED",
+      },
+    },
+  });
+
+  const api = load("app/api/reviews/route.ts", {
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": {
+      getSupabaseAdmin: () => supabase,
+      getSupabaseServerPublic: () => null,
+    },
+  });
+
+  // Incomplete job cannot be reviewed
+  const notDone = await api.POST(
+    request({ bookingId: "bk_open", rating: 5, comment: "Premature review" })
+  );
+  assert.equal(notDone.status, 409);
+
+  // Completed booking succeeds cleanly
+  const ok = await api.POST(
+    request({ bookingId: "bk_done", rating: 5, comment: "Clean coil wash & quick arrival!" })
+  );
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.review.authorName, "Priya Verma");
+  assert.equal(ok.body.serviceReviewCount, 1);
+  assert.equal(ok.body.serviceRating, 5);
+  assert.equal(supabase.tables.get("services").get("s10").review_count, 1);
+  assert.equal(supabase.tables.get("workers").get("w1").rating, 5);
+
+  // Duplicate review for same booking blocked
+  const dup = await api.POST(request({ bookingId: "bk_done", rating: 4, comment: "Duplicate" }));
+  assert.equal(dup.status, 409);
+
+  // Public GET returns only the real DB review
+  const getRes = await api.GET(request(null, null, "http://localhost/api/reviews?serviceId=s10"));
+  assert.equal(getRes.status, 200);
+  assert.equal(getRes.body.reviews.length, 1);
+  assert.equal(getRes.body.summary.reviewCount, 1);
+});
+
+test("123 bookings pricing: POST computes total from DB service price, DB membership tier, and DB coupon", async () => {
+  const supabase = createSupabaseMock({
+    profiles: {
+      "customer-1": { id: "customer-1", membership: "SMART_CARE" },
+    },
+    platform_settings: {
+      platform: { id: "platform", auto_assign: false, maintenance_mode: false },
+      pricing: {
+        id: "pricing",
+        membership_plans: [
+          { id: "FREE", name: "Free", price: 0, period: null, discountPercent: 0, color: "#6B7280", features: ["Std"], cta: "Cur", isActive: true },
+          { id: "SMART_CARE", name: "Smart Care", price: 999, period: "year", discountPercent: 10, color: "#4F46E5", features: ["10%"], cta: "Get", isActive: true },
+        ],
+        coupons: [
+          { code: "HOMIES10", description: "10% off", discountPercent: 10, maxDiscount: 200, minOrder: 400, isActive: true },
+        ],
+      },
+    },
+    services: {
+      s10: { id: "s10", name: "AC Service", category: "appliances", base_price: 699, discounted_price: 500, is_active: true },
+    },
+  });
+
+  const api = load("app/api/bookings/route.ts", {
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+
+  // Invalid coupon rejected
+  const badCoupon = await api.POST(
+    request({
+      serviceId: "s10",
+      scheduledAt: "Today 11 AM",
+      couponCode: "FAKE99",
+      address: {
+        line1: "10 MG Road",
+        latitude: 25.452,
+        longitude: 81.834,
+        pincode: "211001",
+        city: "Prayagraj",
+        state: "Uttar Pradesh",
+      },
+    })
+  );
+  assert.equal(badCoupon.status, 400);
+
+  // Valid Smart Care (10% off 500 = 450) + HOMIES10 (10% off 450 = 405)
+  const ok = await api.POST(
+    request({
+      serviceId: "s10",
+      scheduledAt: "Today 11 AM",
+      couponCode: "homies10",
+      address: {
+        line1: "10 MG Road",
+        latitude: 25.452,
+        longitude: 81.834,
+        pincode: "211001",
+        city: "Prayagraj",
+        state: "Uttar Pradesh",
+      },
+    })
+  );
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.booking.totalAmount, 405);
+});

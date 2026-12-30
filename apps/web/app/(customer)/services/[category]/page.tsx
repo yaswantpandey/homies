@@ -4,12 +4,10 @@ import { CATEGORIES } from "@/lib/constants";
 import { getSupabaseAdmin, getSupabaseServerPublic } from "@/lib/supabase-admin";
 import { CategoryServicesClient } from "@/components/services/CategoryServicesClient";
 
+export const dynamic = "force-dynamic";
+
 interface Props {
   params: { category: string };
-}
-
-export function generateStaticParams() {
-  return CATEGORIES.map((c) => ({ category: c.id }));
 }
 
 async function resolveCategoryMeta(categoryId: string) {
@@ -22,12 +20,18 @@ async function resolveCategoryMeta(categoryId: string) {
         .select("id, label, is_active")
         .eq("id", categoryId)
         .maybeSingle();
-      if (!error && data && (data as Record<string, unknown>).is_active !== false) {
+      if (!error && data) {
+        if ((data as Record<string, unknown>).is_active === false) {
+          return null;
+        }
         const d = data as Record<string, unknown>;
         return {
           id: String(d.id),
           label: typeof d.label === "string" ? d.label : fallback?.label ?? String(d.id),
         };
+      }
+      if (!error && !data) {
+        return null;
       }
     }
   } catch {

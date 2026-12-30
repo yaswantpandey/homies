@@ -33,11 +33,10 @@ import { isServerAuthReady } from "@/lib/server-health";
 import {
   CATEGORIES,
   CITY_CONFIG,
-  MEMBERSHIP_DISCOUNT,
-  MEMBERSHIP_PLANS,
   METRO_CITIES,
-  SERVICES,
 } from "@/lib/constants";
+import { useLiveCatalog } from "@/lib/use-catalog";
+import { getMembershipDiscountPercent } from "@/lib/pricing-helpers";
 import { addressPin, type Pin } from "@/lib/location";
 import type { Address, MembershipTier, NotificationPreferences } from "@/lib/types";
 import { AccountServiceGrid } from "@/components/profile/AccountServiceGrid";
@@ -199,6 +198,7 @@ export default function UserProfilePage() {
     setAddress,
   } = useCartStore();
   const { theme, setTheme } = useTheme();
+  const { services, membershipPlans } = useLiveCatalog();
 
   // Dashboard tabs
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
@@ -333,17 +333,17 @@ export default function UserProfilePage() {
   const wishlistServices = useMemo(
     () =>
       wishlistIds
-        .map((id) => SERVICES.find((s) => s.id === id))
+        .map((id) => services.find((s) => s.id === id))
         .filter((s): s is NonNullable<typeof s> => Boolean(s)),
-    [wishlistIds]
+    [wishlistIds, services]
   );
 
   const recentServices = useMemo(
     () =>
       recentlyViewedIds
-        .map((id) => SERVICES.find((s) => s.id === id))
+        .map((id) => services.find((s) => s.id === id))
         .filter((s): s is NonNullable<typeof s> => Boolean(s)),
-    [recentlyViewedIds]
+    [recentlyViewedIds, services]
   );
 
   const cartItemCount = useMemo(
@@ -740,8 +740,9 @@ export default function UserProfilePage() {
   // ─── Signed-In Customer Dashboard ──────────────────────────────────────────
   const avatarSrc = !avatarError ? (user.photoURL || user.avatarUrl || "") : "";
   const membershipLabel = getMembershipLabel(user.membership);
-  const membershipDiscountPct = Math.round(
-    (MEMBERSHIP_DISCOUNT[user.membership] ?? 0) * 100
+  const membershipDiscountPct = getMembershipDiscountPercent(
+    user.membership,
+    membershipPlans
   );
 
   const tabs: { id: DashboardTab; label: string }[] = [
@@ -1742,9 +1743,9 @@ export default function UserProfilePage() {
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-            {MEMBERSHIP_PLANS.map((plan) => {
+            {membershipPlans.map((plan) => {
               const isCurrent = user.membership === plan.id;
-              const discountPct = Math.round((MEMBERSHIP_DISCOUNT[plan.id] ?? 0) * 100);
+              const discountPct = getMembershipDiscountPercent(plan.id, membershipPlans);
               return (
                 <div
                   key={plan.id}

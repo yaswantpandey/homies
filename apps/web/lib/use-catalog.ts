@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CATEGORIES, MEMBERSHIP_PLANS, SERVICES } from "@/lib/constants";
+import { CATEGORIES, CITY_CONFIG, MEMBERSHIP_PLANS, SERVICES } from "@/lib/constants";
 import { fetchWithRetry } from "@/lib/resilient-fetch";
+import { useCartStore } from "@/lib/store";
 import type { Service } from "@/lib/types";
 
 export interface LiveCategoryItem {
@@ -25,6 +26,7 @@ export interface LiveMembershipPlan {
   features: readonly string[] | string[];
   cta: string;
   badge?: string;
+  isActive?: boolean;
 }
 
 export interface LiveCoupon {
@@ -33,6 +35,7 @@ export interface LiveCoupon {
   discountPercent: number;
   maxDiscount: number;
   minOrder: number;
+  isActive?: boolean;
 }
 
 export interface CatalogSnapshot {
@@ -40,17 +43,30 @@ export interface CatalogSnapshot {
   categories: LiveCategoryItem[];
   membershipPlans: LiveMembershipPlan[];
   coupons: LiveCoupon[];
+  supportPhone: string;
+  supportEmail: string;
+  city: string;
+  source: "supabase" | "fallback";
   loaded: boolean;
 }
 
-const STORAGE_KEY = "homies_catalog_cache_v1";
-const CACHE_TTL_MS = 5 * 60_000;
+const LEGACY_CACHE_KEY = "homies_catalog_cache_v1";
+const MEMORY_REVALIDATE_MS = 10_000;
 
 const DEFAULT_SNAPSHOT: CatalogSnapshot = {
   services: SERVICES,
   categories: CATEGORIES,
-  membershipPlans: MEMBERSHIP_PLANS,
+  membershipPlans: MEMBERSHIP_PLANS.map((plan) => ({
+    ...plan,
+    discountPercent:
+      plan.id === "FAMILY_CARE_PLUS" ? 20 : plan.id === "SMART_CARE" ? 10 : 0,
+    isActive: true,
+  })),
   coupons: [],
+  supportPhone: "+91 91980 65478",
+  supportEmail: "rayaraservices@gmail.com",
+  city: CITY_CONFIG.city,
+  source: "fallback",
   loaded: false,
 };
 
@@ -58,78 +74,53 @@ let cachedSnapshot: CatalogSnapshot | null = null;
 let lastFetchedAt = 0;
 let inflight: Promise<CatalogSnapshot> | null = null;
 
-function readBrowserCache(): CatalogSnapshot | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { savedAt?: number; data?: CatalogSnapshot };
-    if (!parsed?.data || typeof parsed.savedAt !== "number") return null;
-    if (Date.now() - parsed.savedAt > CACHE_TTL_MS) return null;
-    return { ...parsed.data, loaded: true };
-  } catch {
-    return null;
-  }
-}
-
-function writeBrowserCache(snapshot: CatalogSnapshot) {
+function clearLegacyBrowserCache() {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ savedAt: Date.now(), data: snapshot })
-    );
+    window.localStorage.removeItem(LEGACY_CACHE_KEY);
   } catch {
-    // Ignore storage quota errors in restricted browser modes
+    // Ignore storage access errors in restricted modes
   }
 }
 
 export function invalidateCatalogCache() {
   cachedSnapshot = null;
   lastFetchedAt = 0;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage access errors
-    }
-  }
+  clearLegacyBrowserCache();
 }
 
 async function fetchLiveCatalog(force = false): Promise<CatalogSnapshot> {
+  clearLegacyBrowserCache();
   const now = Date.now();
-  if (!force && cachedSnapshot && now - lastFetchedAt < 30_000) {
+  if (!force && cachedSnapshot && now - lastFetchedAt < MEMORY_REVALIDATE_MS) {
     return cachedSnapshot;
-  }
-  if (!force && !cachedSnapshot) {
-    const stored = readBrowserCache();
-    if (stored) {
-      cachedSnapshot = stored;
-      return stored;
-    }
   }
   if (inflight) return inflight;
 
   inflight = (async () => {
     try {
-      const fetchInit: RequestInit = force ? { cache: "no-store" } : { cache: "default" };
+      const fetchInit: RequestInit = { cache: "no-store" };
       const [svcRes, catRes, offerRes] = await Promise.allSettled([
-        fetchWithRetry("/api/services", fetchInit),
+        fetchWithRetry("/api/services?fresh=1", fetchInit),
         fetchWithRetry("/api/categories", fetchInit),
         fetchWithRetry("/api/offers", fetchInit),
       ]);
 
-      let services = SERVICES;
+      let services = cachedSnapshot?.services ?? SERVICES;
+      let svcFromDb = false;
       if (svcRes.status === "fulfilled" && svcRes.value.ok) {
         const json = (await svcRes.value.json().catch(() => null)) as {
           services?: Service[];
+          source?: string;
         } | null;
         if (Array.isArray(json?.services) && json.services.length > 0) {
           services = json.services;
+          svcFromDb = json.source === "supabase";
+          useCartStore.getState().syncCartPrices(services);
         }
       }
 
-      let categories: LiveCategoryItem[] = CATEGORIES;
+      let categories: LiveCategoryItem[] = cachedSnapshot?.categories ?? CATEGORIES;
       if (catRes.status === "fulfilled" && catRes.value.ok) {
         const json = (await catRes.value.json().catch(() => null)) as {
           categories?: LiveCategoryItem[];
@@ -139,18 +130,35 @@ async function fetchLiveCatalog(force = false): Promise<CatalogSnapshot> {
         }
       }
 
-      let membershipPlans: LiveMembershipPlan[] = MEMBERSHIP_PLANS;
-      let coupons: LiveCoupon[] = [];
+      let membershipPlans: LiveMembershipPlan[] =
+        cachedSnapshot?.membershipPlans ?? DEFAULT_SNAPSHOT.membershipPlans;
+      let coupons: LiveCoupon[] = cachedSnapshot?.coupons ?? [];
+      let supportPhone = cachedSnapshot?.supportPhone ?? DEFAULT_SNAPSHOT.supportPhone;
+      let supportEmail = cachedSnapshot?.supportEmail ?? DEFAULT_SNAPSHOT.supportEmail;
+      let city = cachedSnapshot?.city ?? DEFAULT_SNAPSHOT.city;
+
       if (offerRes.status === "fulfilled" && offerRes.value.ok) {
         const json = (await offerRes.value.json().catch(() => null)) as {
           offers?: LiveMembershipPlan[];
           coupons?: LiveCoupon[];
+          supportPhone?: string;
+          supportEmail?: string;
+          city?: string;
         } | null;
         if (Array.isArray(json?.offers) && json.offers.length > 0) {
           membershipPlans = json.offers;
         }
         if (Array.isArray(json?.coupons)) {
           coupons = json.coupons;
+        }
+        if (typeof json?.supportPhone === "string" && json.supportPhone.trim()) {
+          supportPhone = json.supportPhone.trim();
+        }
+        if (typeof json?.supportEmail === "string" && json.supportEmail.trim()) {
+          supportEmail = json.supportEmail.trim();
+        }
+        if (typeof json?.city === "string" && json.city.trim()) {
+          city = json.city.trim();
         }
       }
 
@@ -159,13 +167,16 @@ async function fetchLiveCatalog(force = false): Promise<CatalogSnapshot> {
         categories,
         membershipPlans,
         coupons,
+        supportPhone,
+        supportEmail,
+        city,
+        source: svcFromDb ? "supabase" : "fallback",
         loaded: true,
       };
       lastFetchedAt = Date.now();
-      writeBrowserCache(cachedSnapshot);
       return cachedSnapshot;
     } catch {
-      return { ...DEFAULT_SNAPSHOT, loaded: true };
+      return { ...(cachedSnapshot ?? DEFAULT_SNAPSHOT), loaded: true };
     } finally {
       inflight = null;
     }
@@ -175,15 +186,12 @@ async function fetchLiveCatalog(force = false): Promise<CatalogSnapshot> {
 }
 
 export function useLiveCatalog(): CatalogSnapshot {
-  const [snapshot, setSnapshot] = useState<CatalogSnapshot>(() => cachedSnapshot ?? DEFAULT_SNAPSHOT);
+  const [snapshot, setSnapshot] = useState<CatalogSnapshot>(
+    () => cachedSnapshot ?? DEFAULT_SNAPSHOT
+  );
 
   useEffect(() => {
     let active = true;
-    const warm = readBrowserCache();
-    if (warm && !cachedSnapshot) {
-      cachedSnapshot = warm;
-      setSnapshot(warm);
-    }
     fetchLiveCatalog().then((next) => {
       if (active) setSnapshot(next);
     });

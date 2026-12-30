@@ -22,6 +22,9 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { format } from "date-fns";
 import { clsx } from "clsx";
+import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
+import { useLiveCatalog } from "@/lib/use-catalog";
+import { calculateBookingLinePricing, getMembershipDiscountPercent } from "@/lib/pricing-helpers";
 
 const PAYMENT_METHODS = [
   {
@@ -48,14 +51,17 @@ const PAYMENT_METHODS = [
 ] as const;
 
 export default function BookingPage() {
-  const { items, pincode, updateQty, discountedTotal, scheduledDate, scheduledSlot, setSchedule, selectedAddress, setAddress } = useCartStore();
+  const { items, pincode, updateQty, scheduledDate, scheduledSlot, setSchedule, selectedAddress, setAddress, couponCode, setCouponCode } = useCartStore();
   const { user } = useAuthStore();
+  const { membershipPlans, coupons } = useLiveCatalog();
 
   const [step, setStep] = useState<"address" | "slot" | "payment">(
     selectedAddress?.line1 ? "slot" : "address"
   );
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "upi" | "card">("cash");
   const [notes, setNotes] = useState("");
+  const [couponInput, setCouponInput] = useState(couponCode ?? "");
+  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const { firebaseUser } = useFirebaseAuth();
   const [pin, setPin] = useState<Pin | null>(() => addressPin(selectedAddress));
   const [error, setError] = useState("");
@@ -76,7 +82,75 @@ export default function BookingPage() {
   const [loading, setLoading] = useState(false);
 
   const tier = user?.membership ?? "FREE";
-  const total = items.length ? discountedTotal(tier) : 0;
+  const activeCouponObj = React.useMemo(
+    () => (couponCode ? coupons.find((c) => c.isActive !== false && c.code === couponCode) ?? null : null),
+    [couponCode, coupons]
+  );
+
+  const pricingBreakdown = React.useMemo(() => {
+    let rawSubtotal = 0;
+    let memberDiscount = 0;
+    let couponDiscount = 0;
+    let payable = 0;
+
+    for (const { service, quantity } of items) {
+      const unitPrice = service.discountedPrice ?? service.basePrice;
+      const line = calculateBookingLinePricing({
+        unitPrice,
+        membershipTier: tier,
+        plans: membershipPlans,
+        coupon: activeCouponObj,
+      });
+      rawSubtotal += line.baseUnit * quantity;
+      memberDiscount += line.memberDiscountAmount * quantity;
+      couponDiscount += line.couponDiscountAmount * quantity;
+      payable += line.finalUnit * quantity;
+    }
+
+    return {
+      rawSubtotal,
+      memberDiscount,
+      memberPct: getMembershipDiscountPercent(tier, membershipPlans),
+      couponDiscount,
+      payable,
+    };
+  }, [items, tier, membershipPlans, activeCouponObj]);
+
+  const total = items.length ? pricingBreakdown.payable : 0;
+
+  const handleApplyCoupon = (rawCode?: string) => {
+    const code = (rawCode ?? couponInput).trim().toUpperCase();
+    if (!code) {
+      setCouponCode(null);
+      setCouponInput("");
+      setCouponFeedback(null);
+      return;
+    }
+    const found = coupons.find((c) => c.isActive !== false && c.code === code);
+    if (!found) {
+      setCouponFeedback({ ok: false, msg: `Coupon '${code}' is invalid or expired.` });
+      return;
+    }
+    const anyEligible = items.some(({ service }) => {
+      const line = calculateBookingLinePricing({
+        unitPrice: service.discountedPrice ?? service.basePrice,
+        membershipTier: tier,
+        plans: membershipPlans,
+        coupon: found,
+      });
+      return line.couponDiscountAmount > 0;
+    });
+    if (!anyEligible) {
+      setCouponFeedback({
+        ok: false,
+        msg: `${found.code} applies on a service at or above ₹${found.minOrder.toLocaleString("en-IN")} after membership savings.`,
+      });
+      return;
+    }
+    setCouponCode(found.code);
+    setCouponInput(found.code);
+    setCouponFeedback({ ok: true, msg: `Applied ${found.code} (${found.discountPercent}% off up to ₹${found.maxDiscount}).` });
+  };
 
   const handleConfirmBooking = async () => {
     if (!selectedAddress || !scheduledDate || !scheduledSlot || !items.length || !firebaseUser || loading) return;
@@ -103,6 +177,17 @@ export default function BookingPage() {
           const batch = unitTasks.slice(idx, idx + BATCH_SIZE);
           const settled = await Promise.allSettled(
             batch.map(async (task) => {
+              const serviceObj = items.find((i) => i.service.id === task.serviceId)?.service;
+              const unitLine = serviceObj
+                ? calculateBookingLinePricing({
+                    unitPrice: serviceObj.discountedPrice ?? serviceObj.basePrice,
+                    membershipTier: tier,
+                    plans: membershipPlans,
+                    coupon: activeCouponObj,
+                  })
+                : null;
+              const sendCoupon = unitLine && unitLine.couponDiscountAmount > 0 ? unitLine.couponCode : null;
+
               const response = await fetchWithRetry("/api/bookings", {
                 method: "POST",
                 headers: {
@@ -115,6 +200,7 @@ export default function BookingPage() {
                   address: selectedAddress,
                   scheduledAt,
                   paymentMethod: "CASH",
+                  ...(sendCoupon ? { couponCode: sendCoupon } : {}),
                   ...(notes.trim() ? { notes: notes.trim() } : {}),
                 }),
               });
@@ -404,6 +490,71 @@ export default function BookingPage() {
                   />
                 </div>
 
+                {coupons.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-elevated/60 border border-line space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-ink">
+                        <LocalOfferOutlinedIcon className="text-primary" style={{ fontSize: 15 }} />
+                        Promo Coupon (from DB)
+                      </span>
+                      {couponCode && (
+                        <button
+                          type="button"
+                          onClick={() => handleApplyCoupon("")}
+                          className="text-[11px] font-semibold text-accent-red hover:underline cursor-pointer"
+                        >
+                          Remove {couponCode}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        placeholder="Enter coupon code"
+                        aria-label="Promo coupon code"
+                        className="flex-1 min-w-0 h-10 px-3 text-xs font-bold uppercase bg-surface text-ink border border-line rounded-lg focus:outline-none focus:border-primary"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleApplyCoupon()}
+                        className="px-4 h-10 rounded-lg bg-primary-cta hover:bg-primary-deep text-white text-xs font-semibold shrink-0 cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {coupons.filter((c) => c.isActive !== false).map((c) => (
+                        <button
+                          key={c.code}
+                          type="button"
+                          onClick={() => handleApplyCoupon(c.code)}
+                          className={clsx(
+                            "px-2.5 py-1 rounded-md border text-[11px] font-bold transition-colors cursor-pointer",
+                            couponCode === c.code
+                              ? "bg-primary-cta text-white border-primary-cta"
+                              : "bg-surface text-ink-secondary border-line hover:border-primary hover:text-primary"
+                          )}
+                        >
+                          {c.code} · {c.discountPercent}% OFF (min ₹{c.minOrder})
+                        </button>
+                      ))}
+                    </div>
+                    {couponFeedback && (
+                      <p
+                        className={clsx(
+                          "text-[11px] font-semibold",
+                          couponFeedback.ok ? "text-status-success" : "text-accent-red"
+                        )}
+                      >
+                        {couponFeedback.msg}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-start gap-3 p-3.5 bg-primary-tint/50 border border-primary/20 rounded-xl">
                   <ShieldIcon className="text-primary flex-shrink-0 mt-0.5" fontSize="small" />
                   <p className="text-xs text-ink font-medium">
@@ -432,8 +583,20 @@ export default function BookingPage() {
                   </div>
                 ))}
               </div>
-              <div className="border-t border-line pt-3">
-                <div className="flex justify-between text-sm font-extrabold text-ink">
+              <div className="border-t border-line pt-3 space-y-1.5">
+                {pricingBreakdown.memberDiscount > 0 && (
+                  <div className="flex justify-between text-xs font-semibold text-status-success">
+                    <span>{pricingBreakdown.memberPct}% Membership Discount</span>
+                    <span>−₹{pricingBreakdown.memberDiscount.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                {pricingBreakdown.couponDiscount > 0 && (
+                  <div className="flex justify-between text-xs font-semibold text-status-success">
+                    <span>Coupon ({couponCode})</span>
+                    <span>−₹{pricingBreakdown.couponDiscount.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-extrabold text-ink pt-1">
                   <span>Total Payable (Cash)</span>
                   <span className="text-primary">₹{total.toLocaleString("en-IN")}</span>
                 </div>

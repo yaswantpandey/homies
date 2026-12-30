@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import StarIcon from "@mui/icons-material/Star";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import FavoriteIcon from "@mui/icons-material/Favorite";
@@ -10,13 +9,7 @@ import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import { useLiveCatalog } from "@/lib/use-catalog";
 import { useCartStore } from "@/lib/store";
 import type { Service } from "@/lib/types";
-
-function formatReviewCount(count: number): string {
-  if (count >= 1000) {
-    return `${(count / 1000).toFixed(1)}k`;
-  }
-  return String(count);
-}
+import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
 export function MostBookedCarousel() {
   const { services } = useLiveCatalog();
@@ -135,11 +128,8 @@ function PopularServiceCard({
             {summaryLine}
           </p>
 
-          <div className="flex items-center gap-1 mt-2 text-[11px] font-medium text-ink-secondary">
-            <StarIcon className="text-accent" style={{ fontSize: 14 }} />
-            <span className="font-semibold text-ink">{service.rating.toFixed(1)}</span>
-            <span>({formatReviewCount(service.reviewCount)})</span>
-            <span>· Verified</span>
+          <div className="mt-2">
+            <ServiceRatingBadge rating={service.rating} reviewCount={service.reviewCount} />
           </div>
         </div>
       </div>

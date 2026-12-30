@@ -3,6 +3,8 @@
 import React from "react";
 import Link from "next/link";
 import { useCartStore, useUIStore, useAuthStore } from "@/lib/store";
+import { useLiveCatalog } from "@/lib/use-catalog";
+import { getMembershipDiscountPercent } from "@/lib/pricing-helpers";
 import { Drawer } from "@/components/ui/Drawer";
 import { Button } from "@/components/ui/Button";
 
@@ -35,12 +37,14 @@ export function CartDrawer() {
     locality,
   } = useCartStore();
   const { user } = useAuthStore();
+  const { membershipPlans } = useLiveCatalog();
 
   const tier = user?.membership ?? "FREE";
   const mrp = mrpTotal();
   const sub = subtotal();
   const dealSavings = mrp - sub;
-  const total = discountedTotal(tier);
+  const discountPct = getMembershipDiscountPercent(tier, membershipPlans);
+  const total = discountedTotal(tier, membershipPlans);
   const membershipSavings = sub - total;
   const totalSavings = mrp - total;
   const totalCount = items.reduce((s, i) => s + i.quantity, 0);
@@ -75,7 +79,7 @@ export function CartDrawer() {
               {membershipSavings > 0 && (
                 <div className="flex justify-between text-status-success text-xs font-bold">
                   <span className="flex items-center gap-1">
-                    <LocalOfferIcon fontSize="inherit" /> Membership Discount
+                    <LocalOfferIcon fontSize="inherit" /> {discountPct}% Membership Discount
                   </span>
                   <span>−₹{membershipSavings.toLocaleString("en-IN")}</span>
                 </div>

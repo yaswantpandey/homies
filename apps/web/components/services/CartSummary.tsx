@@ -6,11 +6,11 @@ import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import SecurityIcon from "@mui/icons-material/Security";
-import { useCartStore } from "@/lib/store";
-import { useAuthStore } from "@/lib/store";
+import { useCartStore, useAuthStore } from "@/lib/store";
+import { useLiveCatalog } from "@/lib/use-catalog";
+import { getMembershipDiscountPercent } from "@/lib/pricing-helpers";
 import { SlotPicker } from "@/components/services/SlotPicker";
 import { Button } from "@/components/ui/Button";
-import { MEMBERSHIP_DISCOUNT } from "@/lib/constants";
 
 export function CartSummary() {
   const {
@@ -25,15 +25,16 @@ export function CartSummary() {
     setSchedule,
   } = useCartStore();
   const { user } = useAuthStore();
+  const { membershipPlans } = useLiveCatalog();
 
   const tier = user?.membership ?? "FREE";
   const mrp = mrpTotal();
   const sub = subtotal();
   const dealSavings = mrp - sub;
-  const total = discountedTotal(tier);
+  const total = discountedTotal(tier, membershipPlans);
   const membershipSavings = sub - total;
   const totalSavings = mrp - total;
-  const discountPct = Math.round((MEMBERSHIP_DISCOUNT[tier] ?? 0) * 100);
+  const discountPct = getMembershipDiscountPercent(tier, membershipPlans);
   const totalCount = items.reduce((s, i) => s + i.quantity, 0);
 
   if (items.length === 0) {

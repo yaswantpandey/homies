@@ -159,3 +159,16 @@ export interface AdminMetrics {
   avgRating: number;
   openDisputes: number;
 }
+
+export interface ServiceReview {
+  id: string;
+  bookingId: string;
+  serviceId: string;
+  workerId?: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  isVerified: boolean;
+  createdAt: string;
+}

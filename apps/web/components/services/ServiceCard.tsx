@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import StarIcon from "@mui/icons-material/Star";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import CancelOutlinedIcon from "@mui/icons-material/CancelOutlined";
@@ -14,6 +13,7 @@ import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import type { Service } from "@/lib/types";
 import { useCartStore } from "@/lib/store";
+import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
 interface ServiceCardProps {
   service: Service;
@@ -96,11 +96,8 @@ export function ServiceCard({ service }: ServiceCardProps) {
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 mt-1 text-xs text-ink-secondary">
-            <StarIcon className="text-accent" style={{ fontSize: 14 }} />
-            <span className="font-semibold text-ink">{service.rating.toFixed(1)}</span>
-            <span>({service.reviewCount.toLocaleString("en-IN")})</span>
-            <span>· Verified</span>
+          <div className="mt-1">
+            <ServiceRatingBadge rating={service.rating} reviewCount={service.reviewCount} />
           </div>
 
           <p className="text-xs text-ink-secondary mt-1.5 line-clamp-2 leading-relaxed">

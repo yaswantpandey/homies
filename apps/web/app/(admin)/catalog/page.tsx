@@ -15,6 +15,7 @@ import { adminRequest, useAdminData } from "@/lib/admin-client";
 import type { AdminCategoryRecord, AdminServiceRecord } from "@/lib/admin-catalog";
 import { useWindowedList } from "@/lib/use-windowed-list";
 import { CATEGORIES } from "@/lib/constants";
+import { invalidateCatalogCache } from "@/lib/use-catalog";
 
 interface ServiceFormState {
   id: string;
@@ -133,6 +134,7 @@ export default function AdminCatalogPage() {
         body: JSON.stringify({ id: svc.id, [field]: !svc[field] }),
       });
       setFeedback({ ok: true, msg: `Updated '${svc.name}'.` });
+      invalidateCatalogCache();
       reload();
     } catch (err) {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : "Update failed." });
@@ -153,6 +155,7 @@ export default function AdminCatalogPage() {
         ok: true,
         msg: `Synced defaults: +${res.addedCategories} categories, +${res.addedServices} services.`,
       });
+      invalidateCatalogCache();
       reload();
       catsQuery.reload();
     } catch (err) {
@@ -218,6 +221,7 @@ export default function AdminCatalogPage() {
         ok: true,
         msg: editing.mode === "create" ? `Added '${payload.name}'.` : `Saved '${payload.name}'.`,
       });
+      invalidateCatalogCache();
       reload();
     } catch (err) {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : "Save failed." });

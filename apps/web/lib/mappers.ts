@@ -81,7 +81,7 @@ export function mapServiceRow(row: Record<string, unknown>): AdminServiceRecord 
     basePrice: num(row.base_price ?? row.basePrice, 0),
     ...(discountedPrice !== undefined ? { discountedPrice } : {}),
     duration: num(row.duration, 60),
-    rating: num(row.rating, 4.8),
+    rating: num(row.rating, 0),
     reviewCount: num(row.review_count ?? row.reviewCount, 0),
     inclusions: strArr(row.inclusions),
     exclusions: strArr(row.exclusions),
@@ -254,5 +254,22 @@ export function mapDeadLetterRow(row: Record<string, unknown>) {
     ...(row.updated_at || row.updatedAt
       ? { updatedAt: str(row.updated_at ?? row.updatedAt) }
       : {}),
+  };
+}
+
+export function mapReviewRow(row: Record<string, unknown>) {
+  return {
+    id: str(row.id),
+    bookingId: str(row.booking_id ?? row.bookingId),
+    serviceId: str(row.service_id ?? row.serviceId),
+    ...(row.worker_id || row.workerId
+      ? { workerId: str(row.worker_id ?? row.workerId) }
+      : {}),
+    userId: str(row.user_id ?? row.userId),
+    authorName: str(row.author_name ?? row.authorName, "Verified Customer"),
+    rating: num(row.rating, 0),
+    comment: str(row.comment),
+    isVerified: (row.is_verified ?? row.isVerified) !== false,
+    createdAt: str(row.created_at ?? row.createdAt),
   };
 }

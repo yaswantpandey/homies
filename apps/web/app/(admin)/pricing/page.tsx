@@ -15,6 +15,7 @@ import type {
   AdminMembershipPlan,
   AdminPricingConfig,
 } from "@/lib/admin-catalog";
+import { invalidateCatalogCache } from "@/lib/use-catalog";
 
 interface PricingResponse {
   pricing: AdminPricingConfig;
@@ -61,6 +62,7 @@ export default function AdminPricingPage() {
       });
       setDirty(false);
       setFeedback({ ok: true, msg: "Membership pricing & promo coupons saved live." });
+      invalidateCatalogCache();
       reload();
     } catch (err) {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : "Save failed." });
@@ -91,6 +93,7 @@ export default function AdminPricingPage() {
         ok: true,
         msg: `Bulk pricing applied across ${res.updated} service${res.updated === 1 ? "" : "s"}.`,
       });
+      invalidateCatalogCache();
       reload();
     } catch (err) {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : "Bulk update failed." });

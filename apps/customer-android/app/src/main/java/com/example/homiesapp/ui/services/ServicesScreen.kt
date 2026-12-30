@@ -326,29 +326,44 @@ private fun ServiceListItem(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment     = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = FkGreen,
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment     = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    if (service.reviewCount > 0 && service.rating > 0f) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = FkGreen,
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment     = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    "${service.rating}",
+                                    style      = MaterialTheme.typography.labelSmall,
+                                    color      = White,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Icon(Icons.Filled.Star, null, tint = White, modifier = Modifier.size(11.dp))
+                            }
+                        }
+                        Text(
+                            "(${service.reviewCount})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = FkBlueLight,
                         ) {
                             Text(
-                                "${service.rating}",
-                                style      = MaterialTheme.typography.labelSmall,
-                                color      = White,
+                                "New · Verified",
+                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FkBlue,
                                 fontWeight = FontWeight.Bold,
                             )
-                            Icon(Icons.Filled.Star, null, tint = White, modifier = Modifier.size(11.dp))
                         }
                     }
-                    Text(
-                        "(${service.reviewCount})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
-                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),

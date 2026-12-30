@@ -4,6 +4,9 @@ import { authenticate } from "@/lib/api-auth";
 import { recordDeadLetter } from "@/lib/dead-letter";
 import { mapBookingRow } from "@/lib/mappers";
 import { SERVICES } from "@/lib/constants";
+import { calculateBookingLinePricing } from "@/lib/pricing-helpers";
+import { parsePricingConfig } from "@/lib/admin-catalog";
+import type { MembershipTier } from "@/lib/types";
 import {
   getClientIp,
   isPlainObject,
@@ -72,7 +75,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid booking payload" }, { status: 400 });
     }
 
-    const { serviceId, address: input, scheduledAt, notes, paymentMethod } = body;
+    const { serviceId, address: input, scheduledAt, notes, paymentMethod, couponCode } = body;
 
     if (!serviceId || !input || !scheduledAt) {
       return NextResponse.json(
@@ -94,6 +97,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Notes must be text" }, { status: 400 });
     }
     const cleanNotes = sanitizeString(notes, 500) ?? "";
+
+    let requestedCoupon: string | null = null;
+    if (couponCode !== undefined && couponCode !== null && couponCode !== "") {
+      if (typeof couponCode !== "string") {
+        return NextResponse.json({ success: false, error: "Invalid coupon code" }, { status: 400 });
+      }
+      const cleanCoupon = couponCode.trim().toUpperCase();
+      if (!/^[A-Z0-9_-]{3,24}$/.test(cleanCoupon)) {
+        return NextResponse.json({ success: false, error: "Invalid coupon code format" }, { status: 400 });
+      }
+      requestedCoupon = cleanCoupon;
+    }
 
     // Cash After Service is currently active; disallow forged/unknown payment methods until gateway integration.
     const normalizedPaymentMethod = "CASH" as const;
@@ -211,6 +226,61 @@ export async function POST(req: NextRequest) {
     const rawBase = service.base_price ?? service.basePrice;
     const basePrice =
       typeof rawBase === "number" && Number.isFinite(rawBase) ? rawBase : 0;
+    const rawUnitPrice = Math.max(0, Math.round(discountedPrice ?? basePrice));
+
+    const [{ data: profileRow }, { data: pricingRow }] = await Promise.all([
+      supabase.from("profiles").select("membership").eq("id", uid).maybeSingle(),
+      supabase
+        .from("platform_settings")
+        .select("membership_plans, coupons")
+        .eq("id", "pricing")
+        .maybeSingle(),
+    ]);
+
+    const profileMembershipRaw = (profileRow as Record<string, unknown> | null)?.membership;
+    const membershipTier: MembershipTier =
+      profileMembershipRaw === "SMART_CARE" || profileMembershipRaw === "FAMILY_CARE_PLUS"
+        ? profileMembershipRaw
+        : "FREE";
+
+    const pricingObj = pricingRow as Record<string, unknown> | null;
+    const parsedPricing = pricingObj
+      ? parsePricingConfig({
+          membershipPlans: pricingObj.membership_plans,
+          coupons: pricingObj.coupons,
+        })?.data ?? null
+      : null;
+
+    let matchedCoupon = null;
+    if (requestedCoupon) {
+      const candidate = parsedPricing?.coupons.find(
+        (c) => c.isActive && c.code === requestedCoupon
+      );
+      if (!candidate) {
+        return NextResponse.json(
+          { success: false, error: `Coupon ${requestedCoupon} is invalid or inactive.` },
+          { status: 400 }
+        );
+      }
+      matchedCoupon = candidate;
+    }
+
+    const linePricing = calculateBookingLinePricing({
+      unitPrice: rawUnitPrice,
+      membershipTier,
+      plans: parsedPricing?.membershipPlans ?? null,
+      coupon: matchedCoupon,
+    });
+
+    if (requestedCoupon && matchedCoupon && linePricing.couponDiscountAmount === 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Coupon ${requestedCoupon} requires minimum unit amount ₹${matchedCoupon.minOrder}.`,
+        },
+        { status: 400 }
+      );
+    }
 
     const bookingId = `bk_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
 
@@ -293,7 +363,7 @@ export async function POST(req: NextRequest) {
       p_notes: cleanNotes,
       p_payment_method: normalizedPaymentMethod,
       p_payment_status: "PAY_ON_COMPLETION",
-      p_total_amount: Math.max(0, Math.round(discountedPrice ?? basePrice)),
+      p_total_amount: linePricing.finalUnit,
       p_start_otp: randomInt(1000, 10000).toString(),
       p_end_otp: randomInt(1000, 10000).toString(),
     });

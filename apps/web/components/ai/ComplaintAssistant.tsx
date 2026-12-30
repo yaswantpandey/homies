@@ -16,7 +16,7 @@ import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import type { AIAnalysisResult } from "@/lib/types";
 import { useCartStore } from "@/lib/store";
-import { SERVICES } from "@/lib/constants";
+import { useLiveCatalog } from "@/lib/use-catalog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { clsx } from "clsx";
@@ -44,6 +44,7 @@ export function ComplaintAssistant({ initialMode = "text" }: { initialMode?: "te
   const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const { addItem } = useCartStore();
+  const { services } = useLiveCatalog();
 
   useEffect(() => {
     setMode(initialMode);
@@ -104,7 +105,7 @@ export function ComplaintAssistant({ initialMode = "text" }: { initialMode?: "te
 
   const handleBookSuggested = () => {
     if (!result) return;
-    const match = SERVICES.find((s) => s.category === result.category);
+    const match = services.find((s) => s.category === result.category);
     if (match) addItem(match);
   };
 

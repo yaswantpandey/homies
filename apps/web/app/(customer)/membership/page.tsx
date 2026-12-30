@@ -6,8 +6,8 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import WorkspacePremiumOutlinedIcon from "@mui/icons-material/WorkspacePremiumOutlined";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import { MEMBERSHIP_DISCOUNT } from "@/lib/constants";
 import { useLiveCatalog } from "@/lib/use-catalog";
+import { getMembershipDiscountPercent } from "@/lib/pricing-helpers";
 import { useAuthStore } from "@/lib/store";
 import { clsx } from "clsx";
 
@@ -54,10 +54,7 @@ export default function MembershipPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {membershipPlans.map((plan) => {
             const isCurrent = activeTier === plan.id;
-            const discountPct =
-              typeof plan.discountPercent === "number"
-                ? plan.discountPercent
-                : Math.round((MEMBERSHIP_DISCOUNT[plan.id] ?? 0) * 100);
+            const discountPct = getMembershipDiscountPercent(plan.id, membershipPlans);
             const isFeatured = plan.id === "FAMILY_CARE_PLUS";
 
             return (

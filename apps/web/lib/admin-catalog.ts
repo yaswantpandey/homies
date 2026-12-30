@@ -291,9 +291,9 @@ export function parseServiceCreate(body: unknown): { data?: AdminServiceRecord; 
   }
 
   const rating =
-    typeof body.rating === "number" && Number.isFinite(body.rating) && body.rating >= 1 && body.rating <= 5
+    typeof body.rating === "number" && Number.isFinite(body.rating) && body.rating >= 0 && body.rating <= 5
       ? Math.round(body.rating * 100) / 100
-      : 4.8;
+      : 0;
   const reviewCount = validIntRange(body.reviewCount, 0, 5000000) ? body.reviewCount : 0;
 
   return {
@@ -550,7 +550,7 @@ export function normalizeServiceDoc(
     basePrice,
     ...(discountedPrice !== undefined ? { discountedPrice } : {}),
     duration: typeof data.duration === "number" ? data.duration : 60,
-    rating: typeof data.rating === "number" ? data.rating : 4.8,
+    rating: typeof data.rating === "number" ? data.rating : 0,
     reviewCount: typeof data.reviewCount === "number" ? data.reviewCount : 0,
     inclusions: stringArr(data.inclusions),
     exclusions: stringArr(data.exclusions),

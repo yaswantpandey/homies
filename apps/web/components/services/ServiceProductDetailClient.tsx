@@ -23,6 +23,8 @@ import { clsx } from "clsx";
 import { METRO_CITIES } from "@/lib/constants";
 import { useLiveCatalog } from "@/lib/use-catalog";
 import { useCartStore } from "@/lib/store";
+import type { Service, ServiceReview } from "@/lib/types";
+import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
 const QUICK_PINS = [
   { city: "Civil Lines", pincode: "211001" },
@@ -33,9 +35,15 @@ const QUICK_PINS = [
 
 interface ServiceProductDetailClientProps {
   serviceId: string;
+  initialService?: Service | null;
+  initialReviews?: ServiceReview[];
 }
 
-export function ServiceProductDetailClient({ serviceId }: ServiceProductDetailClientProps) {
+export function ServiceProductDetailClient({
+  serviceId,
+  initialService = null,
+  initialReviews = [],
+}: ServiceProductDetailClientProps) {
   const router = useRouter();
   const { services, categories, loaded } = useLiveCatalog();
   const {
@@ -54,8 +62,13 @@ export function ServiceProductDetailClient({ serviceId }: ServiceProductDetailCl
   const [pinInput, setPinInput] = useState(pincode);
   const [pinStatus, setPinStatus] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [reviews, setReviews] = useState<ServiceReview[]>(initialReviews);
+  const [reviewSummary, setReviewSummary] = useState<{ rating: number; reviewCount: number } | null>(
+    null
+  );
 
-  const service = services.find((s) => s.id === serviceId);
+  const liveService = services.find((s) => s.id === serviceId);
+  const service = liveService ?? initialService ?? undefined;
 
   useEffect(() => {
     setMounted(true);
@@ -63,6 +76,29 @@ export function ServiceProductDetailClient({ serviceId }: ServiceProductDetailCl
       recordView(service.id);
     }
   }, [service, recordView]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/reviews?serviceId=${encodeURIComponent(serviceId)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success) return;
+        if (Array.isArray(json.reviews)) setReviews(json.reviews);
+        if (json.summary && typeof json.summary.reviewCount === "number") {
+          setReviewSummary({
+            rating: Number(json.summary.rating || 0),
+            reviewCount: json.summary.reviewCount,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [serviceId]);
+
+  const effectiveRating = reviewSummary?.rating ?? service?.rating ?? 0;
+  const effectiveReviewCount = reviewSummary?.reviewCount ?? service?.reviewCount ?? 0;
 
   if (!service) {
     if (!loaded) {
@@ -305,10 +341,12 @@ export function ServiceProductDetailClient({ serviceId }: ServiceProductDetailCl
                     ₹{service.basePrice.toLocaleString("en-IN")}
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary ml-1">
-                  <StarIcon className="text-accent" style={{ fontSize: 16 }} />
-                  <strong className="text-ink">{service.rating.toFixed(1)}</strong>
-                  <span>({service.reviewCount.toLocaleString("en-IN")} reviews)</span>
+                <span className="ml-1">
+                  <ServiceRatingBadge
+                    rating={effectiveRating}
+                    reviewCount={effectiveReviewCount}
+                    verbose
+                  />
                 </span>
               </div>
 
@@ -471,6 +509,63 @@ export function ServiceProductDetailClient({ serviceId }: ServiceProductDetailCl
             </div>
           </div>
         </div>
+
+        {/* Verified Customer Reviews (from Supabase DB) */}
+        <section className="px-3.5 sm:px-0 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-bold text-ink">
+                Verified Customer Reviews
+              </h2>
+              <p className="text-xs text-ink-secondary">
+                Reviews are accepted strictly from verified completed bookings in Prayagraj.
+              </p>
+            </div>
+            <ServiceRatingBadge
+              rating={effectiveRating}
+              reviewCount={effectiveReviewCount}
+              verbose
+            />
+          </div>
+
+          {reviews.length === 0 ? (
+            <div className="bg-surface border border-dashed border-line rounded-2xl p-5 text-xs sm:text-sm text-ink-secondary">
+              No verified customer reviews yet for this service. Complete a booking from{" "}
+              <Link href="/orders" className="text-primary font-semibold hover:underline">
+                My Orders
+              </Link>{" "}
+              to leave the first verified rating.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {reviews.map((rev) => (
+                <article
+                  key={rev.id}
+                  className="bg-surface border border-line rounded-2xl p-4 space-y-2 shadow-card"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="w-7 h-7 rounded-full bg-primary-tint text-primary font-bold text-xs flex items-center justify-center shrink-0">
+                        {rev.authorName[0]?.toUpperCase() || "H"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-ink truncate">{rev.authorName}</p>
+                        <p className="text-[10px] text-primary font-semibold">Verified Booking</p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/15 text-ink text-xs font-bold shrink-0">
+                      <StarIcon className="text-accent" style={{ fontSize: 13 }} />
+                      {rev.rating}.0
+                    </span>
+                  </div>
+                  {rev.comment && (
+                    <p className="text-xs text-ink-secondary leading-relaxed">{rev.comment}</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Similar Services */}
         {similarServices.length > 0 && (

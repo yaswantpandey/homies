@@ -11,6 +11,7 @@ import { clsx } from "clsx";
 
 import { adminRequest, useAdminData } from "@/lib/admin-client";
 import type { AdminCategoryRecord } from "@/lib/admin-catalog";
+import { invalidateCatalogCache } from "@/lib/use-catalog";
 
 const COLOR_PRESETS = [
   { color: "#0F766E", bgColor: "#E7F5F2", name: "Teal" },
@@ -102,6 +103,7 @@ export default function AdminCategoriesPage() {
         body: JSON.stringify({ id: cat.id, isActive: !cat.isActive }),
       });
       setFeedback({ ok: true, msg: `${cat.label} is now ${!cat.isActive ? "active" : "hidden"}.` });
+      invalidateCatalogCache();
       reload();
     } catch (err) {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : "Update failed." });
@@ -138,6 +140,7 @@ export default function AdminCategoriesPage() {
             ? `Created category '${payload.label}'.`
             : `Updated category '${payload.label}'.`,
       });
+      invalidateCatalogCache();
       reload();
     } catch (err) {
       setFeedback({ ok: false, msg: err instanceof Error ? err.message : "Save failed." });

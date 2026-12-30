@@ -20,8 +20,11 @@ import CloseIcon from "@mui/icons-material/Close";
 import ShieldIcon from "@mui/icons-material/Shield";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import type { Booking, BookingStatus } from "@/lib/types";
+import StarIcon from "@mui/icons-material/Star";
+import StarBorderIcon from "@mui/icons-material/StarBorder";
+import type { Booking, BookingStatus, ServiceReview } from "@/lib/types";
 import { clsx } from "clsx";
+import { invalidateCatalogCache } from "@/lib/use-catalog";
 
 type Order = Booking & { serviceName: string };
 type OrderFilter = "all" | "active" | "completed";
@@ -79,6 +82,7 @@ function Orders({ user }: { user: AuthSessionUser }) {
   const [sosBooking, setSosBooking] = useState<Order | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [isNewOrder, setIsNewOrder] = useState(false);
+  const [reviewedByBooking, setReviewedByBooking] = useState<Record<string, ServiceReview>>({});
 
   React.useEffect(() => {
     if (typeof window !== "undefined") {
@@ -101,13 +105,30 @@ function Orders({ user }: { user: AuthSessionUser }) {
         return;
       }
       const token = await user.getIdToken();
-      const response = await fetchWithRetry("/api/bookings", {
-        headers: { Authorization: "Bearer " + token },
-        cache: "no-store",
-        signal: controller.signal,
-      });
+      const [response, revResponse] = await Promise.all([
+        fetchWithRetry("/api/bookings", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+          signal: controller.signal,
+        }),
+        fetch("/api/reviews?mine=1", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+          signal: controller.signal,
+        }).catch(() => null),
+      ]);
       if (!response.ok) throw new Error();
       const { bookings } = await response.json();
+      if (revResponse && revResponse.ok) {
+        const revJson = await revResponse.json().catch(() => null);
+        if (Array.isArray(revJson?.reviews)) {
+          const map: Record<string, ServiceReview> = {};
+          for (const r of revJson.reviews as ServiceReview[]) {
+            if (r?.bookingId) map[r.bookingId] = r;
+          }
+          if (!controller.signal.aborted) setReviewedByBooking(map);
+        }
+      }
       if (!controller.signal.aborted) setOrders(bookings);
     }
 
@@ -302,6 +323,12 @@ function Orders({ user }: { user: AuthSessionUser }) {
             <OrderDetails
               key={order.id}
               booking={order}
+              user={user}
+              existingReview={reviewedByBooking[order.id]}
+              onReviewed={(review) => {
+                setReviewedByBooking((prev) => ({ ...prev, [order.id]: review }));
+                invalidateCatalogCache();
+              }}
               onOpenSos={() => setSosBooking(order)}
             />
           ))
@@ -370,12 +397,55 @@ function Orders({ user }: { user: AuthSessionUser }) {
 
 function OrderDetails({
   booking,
+  user,
+  existingReview,
+  onReviewed,
   onOpenSos,
 }: {
   booking: Order;
+  user: AuthSessionUser;
+  existingReview?: ServiceReview;
+  onReviewed: (review: ServiceReview) => void;
   onOpenSos: () => void;
 }) {
   const currentStatus = booking.status;
+  const isCompleted =
+    currentStatus === "JOB_COMPLETED" || currentStatus === "PAYMENT_SETTLED";
+  const [selectedStars, setSelectedStars] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingReview) return;
+    setSubmittingReview(true);
+    setReviewError("");
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token,
+        },
+        body: JSON.stringify({
+          bookingId: booking.id,
+          rating: selectedStars,
+          comment: reviewComment.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.review) {
+        throw new Error(json?.error || "Could not submit review.");
+      }
+      onReviewed(json.review as ServiceReview);
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : "Could not submit review.");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
   const statusVariantMap: Record<
     BookingStatus,
     "info" | "purple" | "warning" | "success" | "default" | "muted"
@@ -440,6 +510,72 @@ function OrderDetails({
             <SosIcon fontSize="small" />
             <span>Emergency SOS &amp; Support</span>
           </button>
+
+          {isCompleted && (
+            <div className="bg-fk-canvas/70 border border-fk-border rounded-xl p-4 space-y-2.5">
+              {existingReview ? (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-fk-green">
+                      ✓ Verified Review Submitted
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-text-primary">
+                      <StarIcon className="text-amber-500" style={{ fontSize: 15 }} />
+                      {existingReview.rating}.0 / 5
+                    </span>
+                  </div>
+                  {existingReview.comment && (
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      &ldquo;{existingReview.comment}&rdquo;
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handleSubmitReview} className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-black text-text-primary">
+                      Rate &amp; Review Service
+                    </h3>
+                    <div className="flex items-center gap-0.5" role="radiogroup" aria-label="Service rating">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setSelectedStars(star)}
+                          aria-label={`${star} star${star === 1 ? "" : "s"}`}
+                          className="p-1 text-amber-500 hover:scale-110 transition-transform cursor-pointer"
+                        >
+                          {star <= selectedStars ? (
+                            <StarIcon style={{ fontSize: 18 }} />
+                          ) : (
+                            <StarBorderIcon style={{ fontSize: 18 }} className="text-text-muted" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <textarea
+                    rows={2}
+                    maxLength={600}
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.target.value)}
+                    placeholder="Share how the technician performed (published live on the service page)..."
+                    className="w-full px-3 py-2 text-xs bg-white text-text-primary border border-fk-border rounded-lg focus:outline-none focus:border-fk-blue"
+                  />
+                  {reviewError && (
+                    <p className="text-[11px] font-semibold text-rose-600">{reviewError}</p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={submittingReview}
+                    className="w-full py-2 rounded-lg bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {submittingReview ? "Submitting Review..." : "Submit Verified Review"}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right — Booking Details */}

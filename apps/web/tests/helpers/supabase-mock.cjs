@@ -447,6 +447,86 @@ function createSupabaseMock(initialTables = {}, options = {}) {
         return { data: { ok: true, status: 200, booking: clone(updated) }, error: null };
       }
 
+      if (fnName === "submit_booking_review") {
+        const bookings = ensureTable("bookings");
+        const reviews = ensureTable("reviews");
+        const services = ensureTable("services");
+        const workers = ensureTable("workers");
+        const rating = Number(params.p_rating);
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          return { data: { ok: false, status: 400, error: "Rating must be between 1 and 5 stars" }, error: null };
+        }
+        const booking = bookings.get(params.p_booking_id);
+        if (!booking) {
+          return { data: { ok: false, status: 404, error: "Booking not found" }, error: null };
+        }
+        if (booking.user_id !== params.p_user_id) {
+          return { data: { ok: false, status: 403, error: "Only the booking customer can leave a review" }, error: null };
+        }
+        if (!["JOB_COMPLETED", "PAYMENT_SETTLED"].includes(booking.status)) {
+          return { data: { ok: false, status: 409, error: "Complete the service before submitting a review" }, error: null };
+        }
+        for (const r of reviews.values()) {
+          if (r.booking_id === params.p_booking_id) {
+            return { data: { ok: false, status: 409, error: "You have already reviewed this booking" }, error: null };
+          }
+        }
+        const now = new Date().toISOString();
+        const rev = {
+          id: params.p_review_id,
+          booking_id: params.p_booking_id,
+          service_id: booking.service_id,
+          worker_id: booking.worker_id ?? null,
+          user_id: params.p_user_id,
+          author_name: String(params.p_author_name || "").trim() || "Verified Customer",
+          rating,
+          comment: String(params.p_comment || "").trim(),
+          is_verified: true,
+          is_visible: true,
+          created_at: now,
+          updated_at: now,
+        };
+        reviews.set(rev.id, rev);
+
+        const svcReviews = [...reviews.values()].filter(
+          (r) => r.service_id === booking.service_id && r.is_visible === true
+        );
+        const svcAvg = svcReviews.length
+          ? Math.round((svcReviews.reduce((s, r) => s + r.rating, 0) / svcReviews.length) * 100) / 100
+          : 0;
+        if (services.has(booking.service_id)) {
+          services.set(booking.service_id, {
+            ...services.get(booking.service_id),
+            rating: svcAvg,
+            review_count: svcReviews.length,
+            updated_at: now,
+          });
+        }
+        if (booking.worker_id && workers.has(booking.worker_id)) {
+          const wrkReviews = [...reviews.values()].filter(
+            (r) => r.worker_id === booking.worker_id && r.is_visible === true
+          );
+          const wrkAvg = wrkReviews.length
+            ? Math.round((wrkReviews.reduce((s, r) => s + r.rating, 0) / wrkReviews.length) * 100) / 100
+            : 0;
+          workers.set(booking.worker_id, {
+            ...workers.get(booking.worker_id),
+            rating: wrkAvg,
+            updated_at: now,
+          });
+        }
+        return {
+          data: {
+            ok: true,
+            status: 201,
+            review: clone(rev),
+            serviceRating: svcAvg,
+            serviceReviewCount: svcReviews.length,
+          },
+          error: null,
+        };
+      }
+
       return { data: null, error: { message: `Unknown RPC ${fnName}` } };
     },
     storage: {
@@ -514,6 +594,9 @@ function loadWebModule(file, imports = {}) {
     }
     if (name === "@/lib/admin-catalog") {
       return loadWebModule("lib/admin-catalog.ts", imports);
+    }
+    if (name === "@/lib/pricing-helpers") {
+      return loadWebModule("lib/pricing-helpers.ts", imports);
     }
     if (name === "@/lib/mappers") {
       return loadWebModule("lib/mappers.ts", imports);
