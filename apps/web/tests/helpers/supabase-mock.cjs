@@ -532,6 +532,9 @@ function createSupabaseMock(initialTables = {}, options = {}) {
     storage: {
       from(bucket) {
         return {
+          async exists(path) {
+            return { data: storageObjects.has(`${bucket}/${path}`), error: null };
+          },
           async upload(path, bytes, opts = {}) {
             storageObjects.set(`${bucket}/${path}`, { bytes: bytes.length ?? bytes.byteLength, opts });
             return { data: { path }, error: null };
@@ -583,6 +586,7 @@ function loadWebModule(file, imports = {}) {
     if (Object.hasOwn(imports, name)) return imports[name];
     if (name === "next/server") return nextMock;
     if (name === "node:crypto") return require("node:crypto");
+    if (name === "@/lib/service-schedule") return loadWebModule("lib/service-schedule.ts", imports);
     if (name === "@/lib/security" || name === "./security") {
       return loadWebModule("lib/security.ts", imports);
     }

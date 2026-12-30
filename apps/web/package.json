@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
+    "test:functional": "node --test tests/*.cjs",
     "test:security": "node --test tests/security-regressions.cjs",
     "test:admin": "node --test tests/admin-dashboard.cjs",
     "test:readiness": "node --test tests/phase-readiness.cjs"

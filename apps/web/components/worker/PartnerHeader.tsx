@@ -35,7 +35,7 @@ export function PartnerHeader({ partnerRef, kycStatus }: PartnerHeaderProps) {
     setSigningOut(true);
     try {
       const { getSupabaseBrowserClient } = await import("@/lib/supabase");
-      await getSupabaseBrowserClient().auth.signOut();
+      await getSupabaseBrowserClient().auth.signOut({ scope: "local" });
       window.location.href = authNext;
     } catch {
       setSigningOut(false);

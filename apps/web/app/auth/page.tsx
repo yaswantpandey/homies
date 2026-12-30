@@ -3,10 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
-import { getSupabaseBrowserClient, hasSupabasePublicConfig } from "@/lib/supabase";
-import { useAuthStore, type LoginMethod } from "@/lib/store";
-import { isServerAuthReady } from "@/lib/server-health";
+import { getSupabaseBrowserClient, googleLoginEnabled, hasSupabasePublicConfig } from "@/lib/supabase";
+import { useAuthStore } from "@/lib/store";
 import { HomiesLogo } from "@/components/ui/HomiesLogo";
 import EmailIcon from "@mui/icons-material/Email";
 import LockIcon from "@mui/icons-material/Lock";
@@ -75,7 +73,7 @@ function isValidEmail(email: string): boolean {
 
 export default function AuthPage() {
   const router = useRouter();
-  const { setUser, setLoading: setStoreLoading } = useAuthStore();
+  const { setLoading: setStoreLoading } = useAuthStore();
 
   const [mode, setMode] = useState<AuthMode>("signin");
   const [name, setName] = useState("");
@@ -96,148 +94,30 @@ export default function AuthPage() {
     if (typeof window === "undefined") return;
     const errParam = new URLSearchParams(window.location.search).get("error");
     if (errParam === "oauth_callback_failed" || errParam === "oauth_exchange_failed") {
-      setError("Google sign-in could not be completed. Please try again or use Email & Password.");
-    }
-
-    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-    const sbKey =
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-    if (!hasSupabasePublicConfig() || !sbUrl || !sbKey) {
-      setGoogleEnabled(false);
-      return;
+      setError("This sign-in or verification link could not be used. Try signing in or request a fresh link.");
     }
 
     let active = true;
-    fetch(`${sbUrl}/auth/v1/settings`, {
-      headers: { apikey: sbKey },
-      cache: "no-store",
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { external?: { google?: boolean } } | null) => {
-        if (active && json?.external && typeof json.external.google === "boolean") {
-          setGoogleEnabled(json.external.google);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
+    googleLoginEnabled().then((enabled) => { if (active) setGoogleEnabled(enabled); });
+    return () => { active = false; };
   }, []);
-
-  const completeSupabaseLogin = async (
-    sbUser: SupabaseUser,
-    session: Session,
-    method: LoginMethod,
-    overrideName?: string
-  ) => {
-    const token = session.access_token;
-    const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
-    const metaName =
-      (typeof meta.full_name === "string" && meta.full_name) ||
-      (typeof meta.name === "string" && meta.name) ||
-      "";
-    const metaPhoto =
-      (typeof meta.avatar_url === "string" && meta.avatar_url) ||
-      (typeof meta.photoURL === "string" && meta.photoURL) ||
-      "";
-    const resolvedName =
-      overrideName?.trim() ||
-      metaName ||
-      sbUser.email?.split("@")[0] ||
-      "User";
-
-    let serverProfile: {
-      uid?: string;
-      role?: "customer" | "worker" | "admin";
-      name?: string;
-      email?: string;
-      phone?: string;
-      photoURL?: string;
-      avatarUrl?: string;
-      membership?: "FREE" | "SMART_CARE" | "FAMILY_CARE_PLUS";
-      notifications?: { whatsapp: boolean; sms: boolean };
-      isVerified?: boolean;
-    } | null = null;
-    try {
-      if (await isServerAuthReady()) {
-        const res = await fetch("/api/profile", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            ...(resolvedName ? { name: resolvedName } : {}),
-            ...(sbUser.email ? { email: sbUser.email } : {}),
-            ...(metaPhoto ? { photoURL: metaPhoto } : {}),
-            ...(sbUser.phone ? { phone: sbUser.phone } : {}),
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          serverProfile = data?.profile ?? null;
-        }
-      }
-    } catch {
-      // Keep client login smooth if backend profile endpoint is temporarily unreachable
-    }
-
-    setUser(
-      {
-        id: sbUser.id,
-        name: serverProfile?.name || resolvedName,
-        phone: serverProfile?.phone ?? sbUser.phone ?? "",
-        photoURL: serverProfile?.photoURL || metaPhoto || undefined,
-        email: serverProfile?.email || sbUser.email || undefined,
-        membership: serverProfile?.membership ?? "FREE",
-        notifications: serverProfile?.notifications,
-      },
-      token,
-      method
-    );
-
-    router.push(getSafeNextUrl());
-  };
 
   const handleGoogleLogin = async () => {
     setError("");
     setNotice("");
-
-    const sbUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-    const sbKey =
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-
-    if (!sbUrl || !sbKey) {
-      setError("Supabase auth configuration is missing. Contact support or try later.");
+    if (!hasSupabasePublicConfig()) {
+      setError("Sign-in is temporarily unavailable.");
       return;
     }
 
     setGoogleLoading(true);
     setStoreLoading(true);
     try {
-      let isGoogleReady = googleEnabled;
-      if (isGoogleReady === null) {
-        const res = await fetch(`${sbUrl}/auth/v1/settings`, {
-          headers: { apikey: sbKey },
-          cache: "no-store",
-        }).catch(() => null);
-        if (res && res.ok) {
-          const settingsJson = (await res.json().catch(() => null)) as {
-            external?: { google?: boolean };
-          } | null;
-          if (typeof settingsJson?.external?.google === "boolean") {
-            isGoogleReady = settingsJson.external.google;
-            setGoogleEnabled(isGoogleReady);
-          }
-        }
-      }
-
+      const isGoogleReady = googleEnabled ?? await googleLoginEnabled();
+      setGoogleEnabled(isGoogleReady);
       if (isGoogleReady === false) {
         setError(
-          "Google Sign-In is not enabled in Supabase yet (Client ID/Secret missing). Please sign in or Create Account below using Gmail & Password."
+          "Google sign-in is unavailable. Use your email and password below."
         );
         setGoogleLoading(false);
         setStoreLoading(false);
@@ -276,7 +156,7 @@ export default function AuthPage() {
       setFormLoading(true);
       try {
         const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: `${window.location.origin}/auth`,
+          redirectTo: `${window.location.origin}/auth/callback?next=%2Fauth%2Fupdate-password`,
         });
         if (resetErr) throw resetErr;
         setNotice(
@@ -318,7 +198,7 @@ export default function AuthPage() {
         if (!data.user || !data.session) {
           throw new Error("Could not establish user session.");
         }
-        await completeSupabaseLogin(data.user, data.session, "email");
+        router.replace(getSafeNextUrl());
       } else {
         const cleanName = name.trim();
         const { data, error: signUpErr } = await supabase.auth.signUp({
@@ -331,7 +211,7 @@ export default function AuthPage() {
         });
         if (signUpErr) throw signUpErr;
         if (data.user && data.session) {
-          await completeSupabaseLogin(data.user, data.session, "email", cleanName);
+          router.replace(getSafeNextUrl());
         } else {
           setNotice(
             `Verification link sent to ${cleanEmail}. Confirm your email and sign in.`
@@ -419,7 +299,7 @@ export default function AuthPage() {
             </div>
 
             {/* Google Sign-In CTA */}
-            {mode !== "reset" && (
+            {mode !== "reset" && googleEnabled === true && (
               <>
                 <button
                   type="button"

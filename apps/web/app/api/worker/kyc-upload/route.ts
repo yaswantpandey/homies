@@ -119,17 +119,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // If partner row already exists, attach metadata cleanly without auto-approving KYC.
-    const columnUpdate =
-      docType === "aadhaar"
-        ? { aadhaar_doc_name: cleanOriginalName, aadhaar_doc_path: storagePath }
-        : { pan_doc_name: cleanOriginalName, pan_doc_path: storagePath };
-
-    await supabase
-      .from("workers")
-      .update({ ...columnUpdate, updated_at: new Date().toISOString() })
-      .eq("id", auth.principal.uid);
-
+    // Attach uploads with the complete application so a failed edit cannot change a verified record.
     return NextResponse.json(
       {
         success: true,

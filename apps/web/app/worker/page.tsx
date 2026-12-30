@@ -53,6 +53,7 @@ function formatScheduleLabel(raw?: string): string {
   const parsed = Date.parse(raw);
   if (!Number.isNaN(parsed) && /^\d{4}-\d{2}-\d{2}T/.test(raw)) {
     return new Date(parsed).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
       dateStyle: "medium",
       timeStyle: "short",
     });
@@ -179,6 +180,8 @@ export default function WorkerPortalPage() {
           return;
         }
         setWorker((prev) => (prev ? { ...prev, isAvailable: nextState } : prev));
+        if (nextState) await fetchDashboard();
+        else setAvailableBookings([]);
       });
     } catch {
       setStatusError("Network error updating online status. Tap Retry.");
@@ -508,7 +511,7 @@ export default function WorkerPortalPage() {
                       )}
                     >
                       {setupPending
-                        ? "Add SUPABASE_SECRET_KEY in Vercel Environment Variables to enable live job sync."
+                        ? "Jobs are temporarily unavailable. Please retry in a moment."
                         : apiError}
                     </p>
                   </div>
@@ -904,7 +907,7 @@ export default function WorkerPortalPage() {
                                     </span>
                                   </div>
                                   <p className="text-xs text-ink-secondary">
-                                    {[b.address?.line1, b.address?.city, b.address?.pincode]
+                                    {[b.address?.city, b.address?.pincode]
                                       .filter(Boolean)
                                       .join(", ") || "Prayagraj"}
                                     {b.scheduledAt ? ` · ${b.scheduledAt}` : ""}

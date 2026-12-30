@@ -4,36 +4,7 @@ import React, { useMemo, useEffect } from "react";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import { clsx } from "clsx";
 
-const TIME_WINDOWS = [
-  {
-    id: "Morning",
-    slotValue: "08:00 AM",
-    rangeLabel: "08:00 AM - 10:00 AM",
-    startHour24: 8,
-    recommended: false,
-  },
-  {
-    id: "Noon",
-    slotValue: "10:00 AM",
-    rangeLabel: "10:00 AM - 12:00 PM",
-    startHour24: 10,
-    recommended: true,
-  },
-  {
-    id: "Afternoon",
-    slotValue: "02:00 PM",
-    rangeLabel: "02:00 PM - 04:00 PM",
-    startHour24: 14,
-    recommended: false,
-  },
-  {
-    id: "Evening",
-    slotValue: "05:00 PM",
-    rangeLabel: "05:00 PM - 07:00 PM",
-    startHour24: 17,
-    recommended: false,
-  },
-] as const;
+import { TIME_WINDOWS, serviceClock, validWindow } from "@/lib/service-schedule";
 
 interface SlotPickerProps {
   selectedDate: string | null;
@@ -46,41 +17,30 @@ export function SlotPicker({
   selectedSlot,
   onSelect,
 }: SlotPickerProps) {
-  const days = useMemo(() => {
-    const out: { iso: string; primaryLabel: string; isToday: boolean }[] = [];
-    const now = new Date();
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(now);
-      d.setDate(now.getDate() + i);
-      const iso = d.toISOString().split("T")[0];
-      const formatted = d.toLocaleDateString("en-IN", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-      });
-      out.push({
-        iso,
-        primaryLabel: formatted,
-        isToday: i === 0,
-      });
-    }
-    return out;
-  }, []);
-
-  const todayIso = days[0]?.iso;
-  const activeDateIso = selectedDate ?? todayIso;
-  const isTodaySelected = activeDateIso === todayIso;
-  const currentHour = new Date().getHours();
-
-  // Default to first available future window or tomorrow if all today's windows have passed
+  const [now, setNow] = React.useState(Date.now);
   useEffect(() => {
-    if (!selectedDate || !selectedSlot) {
-      const firstOpenToday = TIME_WINDOWS.find((w) => currentHour < w.startHour24);
-      const fallbackDay = firstOpenToday ? todayIso : days[1]?.iso ?? todayIso;
-      const fallbackSlot = firstOpenToday?.rangeLabel ?? TIME_WINDOWS[1].rangeLabel;
-      onSelect(selectedDate ?? fallbackDay, selectedSlot ?? fallbackSlot);
-    }
-  }, [selectedDate, selectedSlot, todayIso, days, currentHour, onSelect]);
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const { today: todayIso, hour: currentHour } = serviceClock(now);
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(todayIso + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() + i);
+    return {
+      iso: date.toISOString().slice(0, 10),
+      primaryLabel: date.toLocaleDateString("en-IN", {
+        timeZone: "UTC", weekday: "short", day: "numeric", month: "short",
+      }),
+      isToday: i === 0,
+    };
+  }), [todayIso]);
+  const isTodaySelected = selectedDate === todayIso;
+  const firstToday = TIME_WINDOWS.find((w) => currentHour < w.startHour24);
+
+  useEffect(() => {
+    if (selectedDate && selectedSlot && validWindow(selectedDate, selectedSlot, now)) return;
+    onSelect(firstToday ? todayIso : days[1].iso, (firstToday ?? TIME_WINDOWS[1]).rangeLabel);
+  }, [selectedDate, selectedSlot, now, todayIso, days, firstToday, onSelect]);
 
   const handleDateClick = (iso: string) => {
     const isNowToday = iso === todayIso;
@@ -104,14 +64,15 @@ export function SlotPicker({
         <p className="text-xs font-bold text-ink-secondary mb-2.5">Date:</p>
         <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
           {days.map((d) => {
-            const active = activeDateIso === d.iso;
+            const active = selectedDate === d.iso;
             return (
               <button
                 key={d.iso}
                 type="button"
+                disabled={d.isToday && !firstToday}
                 onClick={() => handleDateClick(d.iso)}
                 className={clsx(
-                  "shrink-0 px-3.5 py-2.5 rounded-xl border text-center transition-all min-w-[106px] min-h-[54px] flex flex-col items-center justify-center",
+                  "disabled:opacity-40 disabled:cursor-not-allowed shrink-0 px-3.5 py-2.5 rounded-xl border text-center transition-all min-w-[106px] min-h-[54px] flex flex-col items-center justify-center",
                   active
                     ? "border-primary bg-primary-tint text-ink shadow-xs"
                     : "border-line bg-surface text-ink hover:border-primary/40"
@@ -153,7 +114,7 @@ export function SlotPicker({
                 key={win.id}
                 type="button"
                 disabled={isPastToday}
-                onClick={() => onSelect(activeDateIso, win.rangeLabel)}
+                onClick={() => onSelect(selectedDate ?? todayIso, win.rangeLabel)}
                 className={clsx(
                   "w-full text-left p-4 rounded-2xl border transition-all flex items-center justify-between gap-3",
                   isPastToday

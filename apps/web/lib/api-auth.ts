@@ -18,7 +18,8 @@ export async function authenticate(req: NextRequest, adminOnly = false) {
   }
 
   try {
-    const supabase = getSupabaseAdmin() ?? getSupabaseServerPublic();
+    const server = getSupabaseAdmin();
+    const supabase = server ?? getSupabaseServerPublic();
     if (!supabase) {
       return {
         error: NextResponse.json({ error: "Authentication unavailable" }, { status: 503 }),
@@ -43,6 +44,21 @@ export async function authenticate(req: NextRequest, adminOnly = false) {
     const isAdmin = appMeta.admin === true || appMeta.role === "admin";
     if (adminOnly && !isAdmin) {
       return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+    }
+
+    // A customer suspension must also take effect for already signed-in sessions.
+    if (server) {
+      const { data: profile, error: profileError } = await server
+        .from("profiles")
+        .select("account_status")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (profileError) {
+        return { error: NextResponse.json({ error: "Unable to check account status" }, { status: 503 }) };
+      }
+      if (profile?.account_status === "SUSPENDED") {
+        return { error: NextResponse.json({ error: "Account suspended" }, { status: 403 }) };
+      }
     }
 
     const principal: AuthPrincipal = {

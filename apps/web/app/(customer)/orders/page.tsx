@@ -153,11 +153,10 @@ function Orders({ user }: { user: AuthSessionUser }) {
       <div className="min-h-[60vh] bg-canvas px-0 sm:px-6 py-6 pb-28">
         <div className="max-w-xl mx-auto bg-surface border-y sm:border border-line rounded-none sm:rounded-2xl p-6 text-center sm:shadow-card space-y-3">
           <p className="text-sm font-bold text-ink">
-            Live Booking Sync Setup Pending
+            Booking history temporarily unavailable
           </p>
           <p className="text-xs text-ink-secondary">
-            Configure <code className="font-mono text-ink">SUPABASE_SECRET_KEY</code> in
-            Vercel Environment Variables to load customer orders from Supabase.
+            We could not sync your bookings. Retry before making another booking.
           </p>
           <div className="flex items-center justify-center gap-2.5 pt-1">
             <button

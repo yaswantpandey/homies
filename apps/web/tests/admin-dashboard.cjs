@@ -353,7 +353,7 @@ test("admin/categories blocks deleting categories that still own services", asyn
   assert.equal(supabase.tables.get("categories").has("solar"), true);
 });
 
-test("admin/users PATCH updates membership, accountStatus, and bans/signs out user via Supabase Auth Admin", async () => {
+test("admin/users PATCH updates membership, accountStatus, and bans the user without passing a UID as a JWT", async () => {
   const supabase = createSupabaseMock({
     profiles: {
       u1: { id: "u1", name: "Riya", email: "riya@example.com", membership: "FREE", account_status: "ACTIVE" },
@@ -376,7 +376,8 @@ test("admin/users PATCH updates membership, accountStatus, and bans/signs out us
   assert.equal(res.body.user.membership, "FAMILY_CARE_PLUS");
   assert.equal(res.body.user.accountStatus, "SUSPENDED");
   assert.equal(supabase.authActions.bannedUsers[0].uid, "u1");
-  assert.equal(supabase.authActions.signedOutUsers[0], "u1");
+  assert.equal(supabase.authActions.bannedUsers[0].attrs.ban_duration, "876000h");
+  assert.equal(supabase.authActions.signedOutUsers.length, 0);
 });
 
 test("admin/bookings PATCH assigns verified worker, rejects unverified worker, and strips OTPs", async () => {

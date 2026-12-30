@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { type AuthSessionUser, useFirebaseAuth } from "@/components/auth/AuthProvider";
-import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { getSupabaseBrowserClient, googleLoginEnabled } from "@/lib/supabase";
 import { Footer } from "@/components/layout/Footer";
 import { PartnerHeader } from "@/components/worker/PartnerHeader";
 import { TradeIcon } from "@/components/worker/TradeIcon";
@@ -14,7 +14,7 @@ import {
 } from "@/lib/worker-trades";
 import { METRO_CITIES } from "@/lib/constants";
 import { useLiveCatalog } from "@/lib/use-catalog";
-import { useAuthStore, type LoginMethod } from "@/lib/store";
+import { useAuthStore } from "@/lib/store";
 import { fetchWithRetry } from "@/lib/resilient-fetch";
 import { createIdempotencyKey, dedupeInFlight } from "@/lib/request-dedupe";
 import { isServerAuthReady, resetServerAuthCache } from "@/lib/server-health";
@@ -63,7 +63,7 @@ function formatFileSize(bytes: number): string {
 
 export default function WorkerRegisterPage() {
   const { firebaseUser, loading: authLoading } = useFirebaseAuth();
-  const { setUser, setLoading: setStoreLoading } = useAuthStore();
+  const { setLoading: setStoreLoading } = useAuthStore();
   const { categories } = useLiveCatalog();
   const liveTrades = useMemo(() => mergeWorkerTrades(categories), [categories]);
 
@@ -116,6 +116,14 @@ export default function WorkerRegisterPage() {
   const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
+  const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!showInlineAuth) return;
+    let active = true;
+    googleLoginEnabled().then((enabled) => { if (active) setGoogleEnabled(enabled); });
+    return () => { active = false; };
+  }, [showInlineAuth]);
+
   // Submission & Feedback
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -160,11 +168,7 @@ export default function WorkerRegisterPage() {
       if (typeof draft.upiId === "string" && draft.upiId) {
         setUpiId(draft.upiId);
       }
-      if (draft.aadhaarFileName) setAadhaarFileInfo({ name: String(draft.aadhaarFileName) });
-      if (draft.panFileName) {
-        setPanFileInfo({ name: String(draft.panFileName) });
-        setShowPanSection(true);
-      }
+      // A redirect cannot restore File objects. Never show a filename as proof of upload.
       if (draft.step === 2 || draft.step === 3) setStep(2);
       setDraftRestored(true);
     } catch {
@@ -186,7 +190,7 @@ export default function WorkerRegisterPage() {
     }
   }, [existingWorker, liveTrades]);
 
-  // Check server Firebase Admin readiness & hydrate signed-in worker record
+  // Check server readiness & hydrate signed-in worker record
   const loadExistingProfile = async (forceRecheck = false) => {
     if (submittingAfterAuthRef.current) return;
     if (forceRecheck) resetServerAuthCache();
@@ -299,8 +303,6 @@ export default function WorkerRegisterPage() {
           hasOwnTools,
           ifscCode,
           upiId,
-          aadhaarFileName: aadhaarFileInfo?.name || "",
-          panFileName: panFileInfo?.name || "",
         })
       );
     } catch {
@@ -454,7 +456,7 @@ export default function WorkerRegisterPage() {
       return { ok: false };
     }
 
-    if (!aadhaarFileInfo?.name) {
+    if (!aadhaarFileInfo?.name || (!aadhaarFileObjRef.current && !existingWorker?.aadhaarDocPath)) {
       setFormError("Attach Aadhaar photo or PDF.");
       return { ok: false };
     }
@@ -508,10 +510,11 @@ export default function WorkerRegisterPage() {
       cleanedUpi: string;
     }
   ) => {
-    if (serverReady === false) {
+    if (serverReady !== true && !(await isServerAuthReady())) {
+      submittingAfterAuthRef.current = false;
       saveDraft(2);
       setFormError(
-        "Server setup needed: configure SUPABASE_SECRET_KEY in Vercel to save applications."
+        "Applications are temporarily unavailable. Please retry before uploading your documents."
       );
       return;
     }
@@ -605,7 +608,6 @@ export default function WorkerRegisterPage() {
       user_metadata?: Record<string, unknown>;
     },
     accessToken: string,
-    method: LoginMethod,
     payload: {
       cleanedAadhaar: string;
       cleanedPan: string;
@@ -625,34 +627,7 @@ export default function WorkerRegisterPage() {
       "";
     const resolvedName = name.trim() || metaName || sbUser.email?.split("@")[0] || "Partner";
 
-    if (await isServerAuthReady()) {
-      await fetchWithRetry("/api/profile", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          name: resolvedName,
-          ...(sbUser.email ? { email: sbUser.email } : {}),
-          ...(metaPhoto ? { photoURL: metaPhoto } : {}),
-          ...(phone.trim() ? { phone: `+91${phone.trim()}` } : {}),
-        }),
-      }).catch(() => {});
-    }
-    setUser(
-      {
-        id: sbUser.id,
-        name: resolvedName,
-        phone: phone.trim() ? `+91${phone.trim()}` : sbUser.phone ?? "",
-        photoURL: metaPhoto || undefined,
-        email: sbUser.email || undefined,
-        membership: "FREE",
-      },
-      accessToken,
-      method
-    );
-
+    // AuthProvider owns the customer profile. Keep technician contact details separate.
     const targetUser: AuthSessionUser = {
       uid: sbUser.id,
       email: sbUser.email ?? null,
@@ -730,6 +705,7 @@ export default function WorkerRegisterPage() {
           password: authPassword,
           options: {
             data: { full_name: name.trim(), name: name.trim() },
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=%2Fworker%2Fregister`,
           },
         });
         if (error) throw error;
@@ -739,7 +715,7 @@ export default function WorkerRegisterPage() {
           setInlineAuthMode("signin");
           return;
         }
-        await syncUserAndSubmit(data.user, data.session.access_token, "email", check);
+        await syncUserAndSubmit(data.user, data.session.access_token, check);
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: cleanEmail,
@@ -749,7 +725,7 @@ export default function WorkerRegisterPage() {
         if (!data.user || !data.session?.access_token) {
           throw new Error("Session could not be started.");
         }
-        await syncUserAndSubmit(data.user, data.session.access_token, "email", check);
+        await syncUserAndSubmit(data.user, data.session.access_token, check);
       }
     } catch (err: unknown) {
       submittingAfterAuthRef.current = false;
@@ -763,7 +739,7 @@ export default function WorkerRegisterPage() {
       } else if (msg.includes("invalid login credentials")) {
         setFormError("Incorrect email or password. Try again or switch to Create Account.");
       } else {
-        setFormError("Login failed. Please check details or use Google sign-in.");
+        setFormError("Login failed. Please check your email and password.");
       }
     } finally {
       setAuthBusy(false);
@@ -876,7 +852,7 @@ export default function WorkerRegisterPage() {
 
               {draftRestored && step !== 3 && (
                 <p className="text-[11px] font-semibold text-primary px-4 sm:px-1">
-                  ✓ Draft restored
+                  Draft restored. Reattach any new files before submitting.
                 </p>
               )}
 
@@ -1521,7 +1497,7 @@ export default function WorkerRegisterPage() {
                               </div>
                             </div>
 
-                            <button
+                            {googleEnabled === true && <button
                               type="button"
                               disabled={authBusy || submitting}
                               onClick={handleInlineGoogleLoginAndSubmit}
@@ -1529,9 +1505,9 @@ export default function WorkerRegisterPage() {
                             >
                               <span>G</span>
                               <span>
-                                {authBusy ? "Connecting..." : "Continue with Google & Send to Admin"}
+                                {authBusy ? "Connecting..." : "Continue with Google"}
                               </span>
-                            </button>
+                            </button>}
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                               <div className="relative">

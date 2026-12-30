@@ -270,6 +270,9 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
 
+    if (body.uid === auth.principal.uid && dbPatch.account_status === "SUSPENDED") {
+      return NextResponse.json({ error: "You cannot suspend your own account." }, { status: 409 });
+    }
     dbPatch.updated_at = new Date().toISOString();
     const { data: updatedRow, error } = await supabase
       .from("profiles")
@@ -282,16 +285,18 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Unable to update customer" }, { status: 500 });
     }
 
-    // Ban & revoke Supabase Auth sessions immediately when an account is suspended
-    if (dbPatch.account_status === "SUSPENDED" && supabase.auth?.admin) {
-      await supabase.auth.admin
-        .updateUserById(body.uid, { ban_duration: "876000h" })
-        .catch(() => undefined);
-      await supabase.auth.admin.signOut(body.uid).catch(() => undefined);
-    } else if (dbPatch.account_status === "ACTIVE" && supabase.auth?.admin) {
-      await supabase.auth.admin
-        .updateUserById(body.uid, { ban_duration: "none" })
-        .catch(() => undefined);
+    // CRM-only contacts have no Supabase Auth identity. signOut requires an access token,
+    // so check account_status in authenticate() even for sessions created before the ban.
+    if (dbPatch.account_status && !body.uid.startsWith("cust_")) {
+      const { error: authError } = await supabase.auth.admin.updateUserById(body.uid, {
+        ban_duration: dbPatch.account_status === "SUSPENDED" ? "876000h" : "none",
+      });
+      if (authError) {
+        return NextResponse.json(
+          { error: "Profile saved, but the sign-in status could not be synced. Retry the status update." },
+          { status: 503 }
+        );
+      }
     }
 
     return NextResponse.json(

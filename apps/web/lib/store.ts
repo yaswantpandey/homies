@@ -236,7 +236,7 @@ interface AuthStore {
 
   setUser: (user: User, token: string, method?: LoginMethod) => void;
   logout: () => void;
-  signOut: () => Promise<void>; // Firebase-aware sign out
+  signOut: () => Promise<void>; // Sign out of this browser session
   setLoading: (v: boolean) => void;
 }
 
@@ -260,7 +260,7 @@ export const useAuthStore = create<AuthStore>()(
         useCartStore.setState({ selectedAddress: null, sessionAddresses: [] });
         try {
           const { getSupabaseBrowserClient } = await import("@/lib/supabase");
-          await getSupabaseBrowserClient().auth.signOut();
+          await getSupabaseBrowserClient().auth.signOut({ scope: "local" });
         } catch {
           // Ignore errors if Supabase is not configured yet
         }

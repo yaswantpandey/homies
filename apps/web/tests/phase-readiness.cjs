@@ -118,7 +118,7 @@ test("Phase 1: POST /api/bookings enforces Idempotency-Key format and prevents d
 
   const payload = {
     serviceId: "s1",
-    scheduledAt: "2026-12-28T10:00:00.000Z",
+    scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
     address: {
       line1: "12 Civil Lines",
       city: "Prayagraj",
@@ -266,7 +266,8 @@ test("Phase 3: CSP header present in next.config.mjs, magic bytes validated on u
   });
   assert.equal(res.status, 200);
   assert.equal(supabase.authActions.bannedUsers[0].uid, "u1");
-  assert.equal(supabase.authActions.signedOutUsers[0], "u1");
+  assert.equal(supabase.authActions.bannedUsers[0].attrs.ban_duration, "876000h");
+  assert.equal(supabase.authActions.signedOutUsers.length, 0);
 
   // Upload magic byte rejection test on /api/ai/analyze
   const aiApi = loadWebModule("app/api/ai/analyze/route.ts", {

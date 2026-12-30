@@ -36,7 +36,7 @@ export function useSupabaseAuth() {
   return useContext(AuthContext);
 }
 
-function wrapSupabaseUser(sbUser: SupabaseUser, initialToken: string): AuthSessionUser {
+function wrapSupabaseUser(sbUser: SupabaseUser): AuthSessionUser {
   const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
   const displayName =
     (typeof meta.full_name === "string" && meta.full_name) ||
@@ -59,10 +59,11 @@ function wrapSupabaseUser(sbUser: SupabaseUser, initialToken: string): AuthSessi
       const client = getSupabaseBrowserClient();
       if (forceRefresh) {
         const { data } = await client.auth.refreshSession();
-        if (data.session?.access_token) return data.session.access_token;
+        if (data.session?.user.id === sbUser.id) return data.session.access_token;
       }
       const { data } = await client.auth.getSession();
-      return data.session?.access_token || initialToken;
+      if (!data.session || data.session.user.id !== sbUser.id) throw new Error("Sign in again to continue.");
+      return data.session.access_token;
     },
   };
 }
@@ -88,22 +89,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let generation = 0;
 
     const syncSession = async (session: Session | null) => {
       if (!active) return;
 
+      const current = ++generation;
+      const isCurrent = () => active && current === generation;
       const sbUser = session?.user ?? null;
       setRawUser(sbUser);
 
       if (!sbUser || !session?.access_token) {
         setSessionUser(null);
         if (useAuthStore.getState().user) logout();
-        if (active) setLoading(false);
+        if (isCurrent()) setLoading(false);
         return;
       }
 
       const token = session.access_token;
-      const wrapped = wrapSupabaseUser(sbUser, token);
+      const wrapped = wrapSupabaseUser(sbUser);
       setSessionUser(wrapped);
 
       const provider = String((sbUser.app_metadata as Record<string, unknown> | undefined)?.provider ?? "");
@@ -114,16 +118,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const serverReady = await isServerAuthReady();
-        if (!serverReady || !active) {
-          if (active) setLoading(false);
+        if (!serverReady || !isCurrent()) {
+          if (isCurrent()) setLoading(false);
           return;
         }
         const res = await fetch("/api/profile", {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
         });
-        if (res.ok && active) {
+        if (res.ok && isCurrent()) {
           const data = await res.json();
+          if (!isCurrent()) return;
           const p = data?.profile;
           if (p && typeof p === "object") {
             setUser(
@@ -132,7 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 name: p.name || baseUser.name,
                 phone: p.phone ?? baseUser.phone,
                 email: p.email || baseUser.email,
-                photoURL: p.photoURL || baseUser.photoURL,
+                photoURL: p.photoURL ?? baseUser.photoURL,
                 membership: (p.membership as MembershipTier) || baseUser.membership,
                 notifications: p.notifications ?? baseUser.notifications,
               },
@@ -160,22 +165,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Keep base Supabase session user if profile endpoint is unavailable
       }
 
-      if (active) setLoading(false);
+      if (isCurrent()) setLoading(false);
     };
 
     if (!hasSupabasePublicConfig()) {
+      if (useAuthStore.getState().user) logout();
       setLoading(false);
       return;
     }
 
     const supabase = getSupabaseBrowserClient();
-    supabase.auth
-      .getSession()
-      .then(({ data }) => syncSession(data.session))
-      .catch(() => {
-        if (active) setLoading(false);
-      });
-
+    // INITIAL_SESSION also runs on mount. A second getSession would race profile creation.
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       void syncSession(session);
     });

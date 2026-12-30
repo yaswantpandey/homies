@@ -37,8 +37,12 @@ export async function GET(request: NextRequest) {
   const code = url.searchParams.get("code");
   const tokenHash = url.searchParams.get("token_hash");
   const rawType = url.searchParams.get("type") as EmailOtpType | null;
-  const safeNext = getSafeNextPath(url.searchParams.get("next"));
-  const origin = url.origin;
+  const safeNext = rawType === "recovery"
+    ? "/auth/update-password"
+    : getSafeNextPath(url.searchParams.get("next"));
+  // Behind a reverse proxy request.url can contain the internal bind address.
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  const origin = configured ? new URL(configured).origin : url.origin;
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || "";
   const supabaseKey =
@@ -51,6 +55,7 @@ export async function GET(request: NextRequest) {
   }
 
   const response = NextResponse.redirect(`${origin}${safeNext}`);
+  response.headers.set("Cache-Control", "private, no-store");
   const supabase = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {

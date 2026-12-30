@@ -61,6 +61,11 @@ export async function GET(req: NextRequest) {
       supabase.from("categories").select("id", { count: "exact", head: true }),
     ]);
 
+    if ([totalBookingsRes, activeBookingsRes, completedRes, settledRes, disputesRes,
+      totalWorkersRes, verifiedWorkersRes, pendingKycRes, totalCustomersRes,
+      totalServicesRes, totalCategoriesRes].some((result) => result.error)) {
+      return NextResponse.json({ error: "Unable to read dashboard statistics" }, { status: 503 });
+    }
     const settledRows = (settledRes.data ?? []) as Array<Record<string, unknown>>;
     const totalRevenue = settledRows.reduce(
       (sum, r) => sum + (Number(r.total_amount ?? r.totalAmount) || 0),

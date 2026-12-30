@@ -16,6 +16,22 @@ export function hasSupabasePublicConfig(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_OR_PUBLISHABLE_KEY);
 }
 
+export async function googleLoginEnabled(): Promise<boolean | null> {
+  if (!hasSupabasePublicConfig()) return false;
+  try {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_ANON_OR_PUBLISHABLE_KEY },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const settings = await response.json();
+    const enabled = settings?.external?.google;
+    return typeof enabled === "boolean" ? enabled : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Primary customer & technician browser Supabase client (cookie-backed PKCE for SSR & OAuth). */
 export function getSupabaseBrowserClient(): SupabaseClient {
   if (!browserClient) {

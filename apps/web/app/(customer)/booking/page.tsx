@@ -20,7 +20,8 @@ import ShoppingCartOutlinedIcon from "@mui/icons-material/ShoppingCartOutlined";
 import ShieldIcon from "@mui/icons-material/Shield";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import { format } from "date-fns";
+import { validWindow } from "@/lib/service-schedule";
+import { isServerAuthReady } from "@/lib/server-health";
 import { clsx } from "clsx";
 import LocalOfferOutlinedIcon from "@mui/icons-material/LocalOfferOutlined";
 import { useLiveCatalog } from "@/lib/use-catalog";
@@ -152,24 +153,34 @@ export default function BookingPage() {
     setCouponFeedback({ ok: true, msg: `Applied ${found.code} (${found.discountPercent}% off up to ₹${found.maxDiscount}).` });
   };
 
+  // Retain only unresolved units for an unchanged checkout, including after a lost response.
+  const pendingUnits = React.useRef(new Map<string, string[]>());
+
   const handleConfirmBooking = async () => {
     if (!selectedAddress || !scheduledDate || !scheduledSlot || !items.length || !firebaseUser || loading) return;
+    if (!validWindow(scheduledDate, scheduledSlot)) {
+      setStep("slot");
+      setError("That time is no longer available. Choose a new slot.");
+      return;
+    }
     setLoading(true);
     setError("");
     let completed = 0;
     try {
       await dedupeInFlight(`booking:submit:${firebaseUser.uid}`, async () => {
+        if (!(await isServerAuthReady())) throw new Error("Booking is temporarily unavailable. Your cart is saved.");
         const token = await firebaseUser.getIdToken();
-        const scheduledAt = format(new Date(scheduledDate), "yyyy-MM-dd") + " " + scheduledSlot;
-        const unitTasks: Array<{ serviceId: string; idempotencyKey: string }> = [];
+        const scheduledAt = scheduledDate + " " + scheduledSlot;
+        const unitTasks: Array<{ serviceId: string; group: string; idempotencyKey: string }> = [];
+        const groups = new Map<string, string[]>();
         for (const { service, quantity } of items) {
-          for (let i = 0; i < quantity; i++) {
-            unitTasks.push({
-              serviceId: service.id,
-              idempotencyKey: createIdempotencyKey(`bk_${service.id}`),
-            });
-          }
+          const group = JSON.stringify([firebaseUser.uid, service.id, scheduledAt, selectedAddress, notes.trim(), couponCode]);
+          const keys = pendingUnits.current.get(group)?.slice(0, quantity) ?? [];
+          while (keys.length < quantity) keys.push(createIdempotencyKey("bk"));
+          groups.set(group, keys);
+          for (const idempotencyKey of keys) unitTasks.push({ serviceId: service.id, group, idempotencyKey });
         }
+        pendingUnits.current = groups;
 
         // Execute independent unit bookings in bounded parallel batches of 4
         const BATCH_SIZE = 4;
@@ -207,6 +218,7 @@ export default function BookingPage() {
               if (!response.ok) {
                 const payload = await response.json().catch(() => null);
                 if (response.status === 422) setStep("address");
+                if (payload?.code === "INVALID_SLOT") setStep("slot");
                 throw new Error(
                   payload?.error ||
                     (response.status === 422
@@ -214,6 +226,8 @@ export default function BookingPage() {
                       : "Booking failed. Check your orders before retrying.")
                 );
               }
+              const keys = groups.get(task.group) ?? [];
+              groups.set(task.group, keys.filter((key) => key !== task.idempotencyKey));
               updateQty(task.serviceId, -1);
               completed++;
             })
@@ -410,7 +424,7 @@ export default function BookingPage() {
                   fullWidth
                   size="lg"
                   className="mt-6"
-                  onClick={() => setStep("payment")}
+                  onClick={() => { setError(""); setStep("payment"); }}
                   disabled={!scheduledDate || !scheduledSlot}
                 >
                   Confirm Slot &amp; Review · ₹{total.toLocaleString("en-IN")}
@@ -609,7 +623,7 @@ export default function BookingPage() {
               {scheduledDate && scheduledSlot && (
                 <div className="mt-3 p-3 bg-elevated rounded-xl text-xs text-ink-secondary border border-line/60">
                   <p className="font-semibold text-ink">Scheduled Slot</p>
-                  <p className="mt-0.5">{format(new Date(scheduledDate), "EEE, d MMM yyyy")} · {scheduledSlot}</p>
+                  <p className="mt-0.5">{new Date(scheduledDate + "T00:00:00Z").toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" })} · {scheduledSlot} IST</p>
                 </div>
               )}
             </div>

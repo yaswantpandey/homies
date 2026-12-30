@@ -12,6 +12,8 @@ const {
   loadWebModule: load,
 } = require("./helpers/supabase-mock.cjs");
 
+const futureSlot = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) + " 10:00 AM - 12:00 PM";
+
 const request = (body, token = null, url = "http://localhost/", extraHeaders = {}) => {
   const headerMap = new Map(
     Object.entries(extraHeaders).map(([k, v]) => [k.toLowerCase(), v])
@@ -151,6 +153,7 @@ test("003 auth/RBAC: authenticate ignores user_metadata.admin and rejects non-ad
   const api = load("lib/api-auth.ts", {
     "./supabase-admin": {
       getSupabaseAdmin: () => ({
+        from: createSupabaseMock().from,
         auth: {
           getUser: async () => ({
             data: {
@@ -175,6 +178,7 @@ test("004 auth/RBAC: authenticate rejects revoked/invalid tokens (401) and banne
   const revokedApi = load("lib/api-auth.ts", {
     "./supabase-admin": {
       getSupabaseAdmin: () => ({
+        from: createSupabaseMock().from,
         auth: { getUser: async () => ({ data: { user: null }, error: { message: "JWT expired" } }) },
       }),
       getSupabaseServerPublic: () => null,
@@ -185,6 +189,7 @@ test("004 auth/RBAC: authenticate rejects revoked/invalid tokens (401) and banne
   const bannedApi = load("lib/api-auth.ts", {
     "./supabase-admin": {
       getSupabaseAdmin: () => ({
+        from: createSupabaseMock().from,
         auth: {
           getUser: async () => ({
             data: {
@@ -208,6 +213,7 @@ test("005 auth/RBAC: authenticate permits verified app_metadata.admin === true w
   const api = load("lib/api-auth.ts", {
     "./supabase-admin": {
       getSupabaseAdmin: () => ({
+        from: createSupabaseMock().from,
         auth: {
           getUser: async () => ({
             data: {
@@ -238,6 +244,7 @@ test("007 auth/RBAC: authenticate rejects empty/whitespace Bearer tokens without
   const api = load("lib/api-auth.ts", {
     "./supabase-admin": {
       getSupabaseAdmin: () => ({
+        from: createSupabaseMock().from,
         auth: {
           getUser: async () => {
             calls++;
@@ -259,6 +266,7 @@ test("008 auth/RBAC: authenticate trims Bearer JWT before passing to auth.getUse
   const api = load("lib/api-auth.ts", {
     "./supabase-admin": {
       getSupabaseAdmin: () => ({
+        from: createSupabaseMock().from,
         auth: {
           getUser: async (jwt) => {
             passedJwt = jwt;
@@ -878,12 +886,12 @@ test("044 bookings: POST rejects invalid serviceId (path traversal / >128 chars)
     "@/lib/supabase-admin": { getSupabaseAdmin: () => createSupabaseMock() },
   });
   for (const serviceId of ["../admin", "a/b", "bad id", "x".repeat(129)]) {
-    const res = await api.POST(request({ serviceId, address: {}, scheduledAt: "tomorrow" }));
+    const res = await api.POST(request({ serviceId, address: {}, scheduledAt: futureSlot }));
     assert.equal(res.status, 400);
   }
 });
 
-test("045 bookings: POST rejects unsafe scheduledAt or non-string notes and clamps scheduledAt to 64 chars", async () => {
+test("045 bookings: POST rejects unsafe scheduledAt or non-string notes and rejects overlong schedules", async () => {
   const supabase = createSupabaseMock({
     platform_settings: { platform: { id: "platform", auto_assign: false, maintenance_mode: false } },
     services: { s1: { id: "s1", name: "Fan Fix", category: "electrical", base_price: 199 } },
@@ -902,11 +910,11 @@ test("045 bookings: POST rejects unsafe scheduledAt or non-string notes and clam
     400
   );
   assert.equal(
-    (await api.POST(request({ serviceId: "s1", address: {}, scheduledAt: "10 AM", notes: { bad: 1 } })))
+    (await api.POST(request({ serviceId: "s1", address: {}, scheduledAt: futureSlot, notes: { bad: 1 } })))
       .status,
     400
   );
-  const clamped = await api.POST(
+  const overlong = await api.POST(
     request({
       serviceId: "s1",
       scheduledAt: "S".repeat(120),
@@ -920,8 +928,8 @@ test("045 bookings: POST rejects unsafe scheduledAt or non-string notes and clam
       },
     })
   );
-  assert.equal(clamped.status, 201);
-  assert.equal(clamped.body.booking.scheduledAt.length, 64);
+  assert.equal(overlong.status, 400);
+  assert.equal(overlong.body.code, "INVALID_SLOT");
 });
 
 test("046 bookings: POST strips control chars and clamps notes to 500 chars safely", async () => {
@@ -936,7 +944,7 @@ test("046 bookings: POST strips control chars and clamps notes to 500 chars safe
   const res = await api.POST(
     request({
       serviceId: "s1",
-      scheduledAt: "Today 5 PM",
+      scheduledAt: futureSlot,
       notes: `Bell broken\u0000\u001b ${"z".repeat(600)}`,
       address: {
         line1: "10 MG Road",
@@ -962,7 +970,7 @@ test("047 bookings: maintenance mode stops booking creation before worker assign
     "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
   });
   const result = await api.POST(
-    request({ serviceId: "service", scheduledAt: "tomorrow", address: {} })
+    request({ serviceId: "service", scheduledAt: futureSlot, address: {} })
   );
   assert.equal(result.status, 503);
   assert.match(result.body.error, /maintenance/);
@@ -1008,7 +1016,7 @@ test("049 bookings: POST checks coordinates and PIN itself before saving address
     verified: true,
   };
   const place = (changes) =>
-    api.POST(request({ serviceId: "s1", scheduledAt: "tomorrow", address: { ...address, ...changes } }));
+    api.POST(request({ serviceId: "s1", scheduledAt: futureSlot, address: { ...address, ...changes } }));
   for (const invalid of [
     { latitude: undefined },
     { longitude: 77.2 },
@@ -1064,13 +1072,13 @@ test("050 bookings: POST returns 404 for unknown serviceId and assigns only VERI
     state: "Uttar Pradesh",
   };
   assert.equal(
-    (await api.POST(request({ serviceId: "unknown-svc", scheduledAt: "10 AM", address }))).status,
+    (await api.POST(request({ serviceId: "unknown-svc", scheduledAt: futureSlot, address }))).status,
     404
   );
   const ok = await api.POST(
     request({
       serviceId: "s1",
-      scheduledAt: "10 AM",
+      scheduledAt: futureSlot,
       address,
       status: "PAYMENT_SETTLED",
       totalAmount: 1,
@@ -1090,6 +1098,9 @@ test("050 bookings: POST returns 404 for unknown serviceId and assigns only VERI
 // ============================================================================
 
 function loadWorkerRoute({ principal = null, supabase = createSupabaseMock() } = {}) {
+  if (principal && supabase) {
+    supabase.storageObjects.set(`kyc-documents/${principal.uid}/aadhaar_1.jpg`, { bytes: 100 });
+  }
   const api = load("app/api/worker/route.ts", {
     "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
     "@/lib/api-auth": {
@@ -1118,6 +1129,7 @@ function validWorkerBody(overrides = {}) {
     aadhaarNumber: "123456789012",
     panNumber: "ABCDE1234F",
     aadhaarDocName: "aadhaar_front.jpg",
+    aadhaarDocPath: "w1/aadhaar_1.jpg",
     bankAccount: "123456789012",
     ifscCode: "SBIN0001234",
     upiId: "ramesh@oksbi",
@@ -1151,6 +1163,7 @@ test("053 worker: POST blocks KYC/availability/stats spoofing and masks Aadhaar/
   const res = await POST(
     request(
       validWorkerBody({
+        aadhaarDocPath: "worker-uid-123/aadhaar_1.jpg",
         kycStatus: "VERIFIED",
         isAvailable: true,
         jobs: 999,
@@ -1315,7 +1328,7 @@ test("061 worker: POST strips directory traversal components and clamps document
     request(
       validWorkerBody({
         aadhaarDocName: "../../etc/passwd<script>.jpg",
-        aadhaarDocPath: "victim-uid/aadhaar_1.jpg",
+        aadhaarDocPath: "w1/aadhaar_1.jpg",
       })
     )
   );
@@ -1323,7 +1336,10 @@ test("061 worker: POST strips directory traversal components and clamps document
   assert.equal(res.body.worker.aadhaarDocName.includes(".."), false);
   assert.equal(res.body.worker.aadhaarDocName.includes("/"), false);
   assert.equal(res.body.worker.aadhaarDocName.includes("<"), false);
-  assert.equal(res.body.worker.aadhaarDocPath, "");
+  assert.equal(res.body.worker.aadhaarDocPath, "w1/aadhaar_1.jpg");
+  for (const aadhaarDocPath of ["", "victim-uid/aadhaar_1.jpg", "w1/missing.jpg"]) {
+    assert.equal((await POST(request(validWorkerBody({ aadhaarDocPath })))).status, 400);
+  }
 });
 
 test("062 worker: POST rejects empty/unknown Prayagraj service areas and non-trade subskills (400)", async () => {
@@ -1352,6 +1368,7 @@ test("064 worker: POST downgrades VERIFIED partner to PENDING & offline when ide
         kyc_status: "VERIFIED",
         is_available: true,
         aadhaar_last4: "9012",
+        aadhaar_doc_path: "w1/aadhaar_1.jpg",
         pan_masked: "ABXXXXX4F",
         primary_category: "electrical",
       },
@@ -1372,6 +1389,7 @@ test("065 worker: POST preserves VERIFIED partner approval when only non-identit
         kyc_status: "VERIFIED",
         is_available: true,
         aadhaar_last4: "9012",
+        aadhaar_doc_path: "w1/aadhaar_1.jpg",
         pan_masked: "ABXXXXX4F",
         primary_category: "electrical",
         categories: ["electrical"],
@@ -2144,7 +2162,7 @@ test("109 bookings: POST enforces BOOKING_CONFIRMED fallback when autoAssign is 
       id: "attacker-custom-id",
       userId: "other-victim",
       serviceId: "s1",
-      scheduledAt: "Morning 9 AM",
+      scheduledAt: futureSlot,
       status: "PAYMENT_SETTLED",
       totalAmount: 0,
       startOtp: "0000",
@@ -2256,7 +2274,7 @@ test("115 worker: POST accepts active custom category + valid subskills and reje
   assert.equal(badSubRes.status, 400);
 
   const okRes = await POST(
-    request(validWorkerBody({ primaryCategory: "solar-care", subskills: ["Panel Cleaning"] }))
+    request(validWorkerBody({ aadhaarDocPath: "w-custom/aadhaar_1.jpg", primaryCategory: "solar-care", subskills: ["Panel Cleaning"] }))
   );
   assert.equal(okRes.status, 200);
   assert.equal(okRes.body.worker.primaryCategory, "solar-care");
@@ -2271,6 +2289,7 @@ test("116 worker + bookings: multi-role registration persists all roles and auto
   const reg = await POST(
     request(
       validWorkerBody({
+        aadhaarDocPath: "w-multi/aadhaar_1.jpg",
         categories: ["electrical", "plumbing", "appliances"],
         subskills: ["Fan Installation", "Pipe Leakage", "AC Service & Repair"],
       })
@@ -2293,7 +2312,7 @@ test("116 worker + bookings: multi-role registration persists all roles and auto
   const booked = await bookingsApi.POST(
     request({
       serviceId: "s_plumb",
-      scheduledAt: "Today 4 PM",
+      scheduledAt: futureSlot,
       address: {
         line1: "14 Civil Lines",
         latitude: 25.452,
@@ -2385,7 +2404,7 @@ test("118 bookings: POST sets CASH / PAY_ON_COMPLETION safely, blocks paymentSta
 
   for (const badMethod of ["FREE", "CRYPTO", "ONLINE", 123]) {
     const badRes = await bookingsApi.POST(
-      request({ serviceId: "s1", scheduledAt: "2026-12-30 10:00 AM", address, paymentMethod: badMethod })
+      request({ serviceId: "s1", scheduledAt: futureSlot, address, paymentMethod: badMethod })
     );
     assert.equal(badRes.status, 400);
   }
@@ -2393,7 +2412,7 @@ test("118 bookings: POST sets CASH / PAY_ON_COMPLETION safely, blocks paymentSta
   const cashRes = await bookingsApi.POST(
     request({
       serviceId: "s1",
-      scheduledAt: "2026-12-30 10:00 AM - 12:00 PM",
+      scheduledAt: futureSlot,
       address,
       paymentMethod: "cash",
       paymentStatus: "PAID",
@@ -2443,7 +2462,7 @@ test("119 e2e dispatch: new service order routes cleanly to VERIFIED online tech
   const created = await bookingsApi.POST(
     request({
       serviceId: "svc-smart-lock",
-      scheduledAt: "2026-12-30 10:00 AM - 12:00 PM",
+      scheduledAt: futureSlot,
       paymentMethod: "CASH",
       address: {
         line1: "42 Civil Lines",
@@ -2665,7 +2684,7 @@ test("123 bookings pricing: POST computes total from DB service price, DB member
   const badCoupon = await api.POST(
     request({
       serviceId: "s10",
-      scheduledAt: "Today 11 AM",
+      scheduledAt: futureSlot,
       couponCode: "FAKE99",
       address: {
         line1: "10 MG Road",
@@ -2683,7 +2702,7 @@ test("123 bookings pricing: POST computes total from DB service price, DB member
   const ok = await api.POST(
     request({
       serviceId: "s10",
-      scheduledAt: "Today 11 AM",
+      scheduledAt: futureSlot,
       couponCode: "homies10",
       address: {
         line1: "10 MG Road",

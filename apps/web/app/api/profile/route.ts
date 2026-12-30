@@ -10,6 +10,11 @@ import {
   sanitizeString,
 } from "@/lib/security";
 
+function customerProfile(row: Record<string, unknown>) {
+  const { adminNotes: _internal, ...profile } = mapProfileRow(row);
+  return profile;
+}
+
 function sanitizeNotifications(
   value: unknown
 ): { whatsapp: boolean; sms: boolean } | null | undefined {
@@ -48,7 +53,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { success: true, profile: mapProfileRow(row as Record<string, unknown>) },
+      { success: true, profile: customerProfile(row as Record<string, unknown>) },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch {
@@ -90,36 +95,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
 
-    const { data: existingRow } = await supabase
+    const { data: existingRow, error: lookupError } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", userId)
       .maybeSingle();
 
+    if (lookupError) return NextResponse.json({ error: "Unable to check profile" }, { status: 503 });
     const existing = existingRow as Record<string, unknown> | null;
     if (existing?.account_status === "SUSPENDED") {
       return NextResponse.json({ error: "Account suspended" }, { status: 403 });
     }
 
     const now = new Date().toISOString();
+    // Only write customer-editable columns. Do not put an old plan or status back
+    // if an admin changes the account between the profile read and save.
     const record = {
       id: userId,
-      name: name !== undefined ? name || String(existing?.name ?? "User") : String(existing?.name ?? "User"),
-      email: email !== undefined ? email : String(existing?.email ?? auth.principal.email ?? ""),
-      phone: phone !== undefined ? phone : String(existing?.phone ?? ""),
-      photo_url: photoURL !== undefined ? photoURL : String(existing?.photo_url ?? ""),
-      membership: typeof existing?.membership === "string" ? existing.membership : "FREE",
-      account_status: existing?.account_status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
-      addresses: Array.isArray(existing?.addresses) ? existing.addresses : [],
-      notifications:
-        notifications ??
-        (existing?.notifications && typeof existing.notifications === "object"
-          ? existing.notifications
-          : { whatsapp: true, sms: true }),
-      created_at:
-        typeof existing?.created_at === "string" && existing.created_at
-          ? existing.created_at
-          : now,
+      ...(name !== undefined && name ? { name } : {}),
+      ...(email !== undefined ? { email } : !existing ? { email: auth.principal.email } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...(photoURL !== undefined ? { photo_url: photoURL } : {}),
+      ...(notifications ? { notifications } : {}),
       updated_at: now,
     };
 
@@ -134,7 +131,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { success: true, profile: mapProfileRow(saved as Record<string, unknown>) },
+      { success: true, profile: customerProfile(saved as Record<string, unknown>) },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch {
@@ -201,10 +198,15 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
 
-    const { error } = await supabase
+    const { data: saved, error } = await supabase
       .from("profiles")
       .update(dbUpdates)
-      .eq("id", uid);
+      .eq("id", uid)
+      .select("id")
+      .maybeSingle();
+    if (!error && !saved) {
+      return NextResponse.json({ error: "Profile not found" }, { status: 404 });
+    }
 
     if (error) {
       return NextResponse.json({ error: "Unable to update profile" }, { status: 500 });

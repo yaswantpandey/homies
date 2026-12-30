@@ -159,22 +159,27 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
 
-    const { data: existingRow } = await supabase
+    const { data: existingRow, error: readError } = await supabase
       .from("bookings")
       .select("*")
       .eq("id", body.bookingId)
       .maybeSingle();
 
+    if (readError) return NextResponse.json({ error: "Unable to read booking" }, { status: 503 });
     if (!existingRow) {
       return NextResponse.json({ error: "Booking not found" }, { status: 404 });
     }
     const existing = existingRow as Record<string, unknown>;
 
+    if (body.expectedUpdatedAt && body.expectedUpdatedAt !== existing.updated_at) {
+      return NextResponse.json({ error: "Booking changed. Refresh and reopen it." }, { status: 409 });
+    }
+
     if (assignWorkerId === "") {
       dbPatch.worker_id = null;
       dbPatch.worker_name = null;
       dbPatch.worker_phone = null;
-      if (body.status === undefined && existing.status === "TECHNICIAN_ASSIGNED") {
+      if ((body.status ?? existing.status) === "TECHNICIAN_ASSIGNED") {
         dbPatch.status = "BOOKING_CONFIRMED";
       }
     } else if (assignWorkerId) {
@@ -196,24 +201,31 @@ export async function PATCH(req: NextRequest) {
       dbPatch.worker_id = assignWorkerId;
       dbPatch.worker_name = String(worker.name || "Technician");
       dbPatch.worker_phone = String(worker.phone || "");
-      if (body.status === undefined && existing.status === "BOOKING_CONFIRMED") {
+      if ((body.status ?? existing.status) === "BOOKING_CONFIRMED") {
         dbPatch.status = "TECHNICIAN_ASSIGNED";
       }
     }
 
+    const nextWorker = assignWorkerId ?? existing.worker_id;
+    const nextStatus = dbPatch.status ?? existing.status;
+    if (!nextWorker && ["TECHNICIAN_ASSIGNED", "ON_THE_WAY", "JOB_STARTED"].includes(String(nextStatus))) {
+      return NextResponse.json({ error: "Assign a verified technician first." }, { status: 409 });
+    }
+    if (nextWorker && nextStatus === "BOOKING_CONFIRMED") {
+      return NextResponse.json({ error: "Unassign the technician before resetting to confirmed." }, { status: 409 });
+    }
     const finalPatch = {
       ...dbPatch,
       updated_by: auth.principal.uid,
       updated_at: new Date().toISOString(),
     };
 
-    const { data: updatedRow, error } = await supabase
-      .from("bookings")
-      .update(finalPatch)
-      .eq("id", body.bookingId)
-      .select("*")
-      .single();
-
+    let update = supabase.from("bookings").update(finalPatch).eq("id", body.bookingId);
+    if (existing.updated_at) update = update.eq("updated_at", existing.updated_at);
+    const { data: updatedRow, error } = await update.select("*").maybeSingle();
+    if (!error && !updatedRow) {
+      return NextResponse.json({ error: "Booking changed. Refresh and reopen it." }, { status: 409 });
+    }
     if (error || !updatedRow) {
       return NextResponse.json({ error: "Unable to update booking" }, { status: 500 });
     }

@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { authenticate } from "@/lib/api-auth";
 import { recordDeadLetter } from "@/lib/dead-letter";
 import { mapBookingRow } from "@/lib/mappers";
-import { SERVICES } from "@/lib/constants";
+import { validSchedule } from "@/lib/service-schedule";
 import { calculateBookingLinePricing } from "@/lib/pricing-helpers";
 import { parsePricingConfig } from "@/lib/admin-catalog";
 import type { MembershipTier } from "@/lib/types";
@@ -89,8 +89,8 @@ export async function POST(req: NextRequest) {
     }
 
     const cleanSchedule = sanitizeString(scheduledAt, 64);
-    if (!cleanSchedule || /[<>]/.test(cleanSchedule)) {
-      return NextResponse.json({ success: false, error: "Invalid scheduledAt value" }, { status: 400 });
+    if (!cleanSchedule || !validSchedule(cleanSchedule)) {
+      return NextResponse.json({ success: false, error: "Choose an available time in the next seven days.", code: "INVALID_SLOT" }, { status: 400 });
     }
 
     if (notes !== undefined && typeof notes !== "string") {
@@ -137,12 +137,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
 
-    const { data: settingsRow } = await supabase
+    const { data: settingsRow, error: settingsError } = await supabase
       .from("platform_settings")
       .select("maintenance_mode, auto_assign")
       .eq("id", "platform")
       .maybeSingle();
 
+    if (settingsError) return NextResponse.json({ error: "Booking settings unavailable" }, { status: 503 });
     const settings = settingsRow as Record<string, unknown> | null;
     if (settings?.maintenance_mode === true) {
       return NextResponse.json({ error: "Bookings are paused for maintenance." }, { status: 503 });
@@ -187,26 +188,14 @@ export async function POST(req: NextRequest) {
       longitude: lng,
     };
 
-    const { data: serviceRow } = await supabase
+    const { data: serviceRow, error: serviceError } = await supabase
       .from("services")
       .select("*")
       .eq("id", serviceId)
       .maybeSingle();
 
-    let service = serviceRow as Record<string, unknown> | null;
-    if (!service) {
-      const builtIn = SERVICES.find((s) => s.id === serviceId);
-      if (builtIn) {
-        service = {
-          name: builtIn.name,
-          category: builtIn.category,
-          image_url: builtIn.imageUrl ?? null,
-          base_price: builtIn.basePrice,
-          discounted_price: builtIn.discountedPrice ?? null,
-          is_active: true,
-        };
-      }
-    }
+    if (serviceError) return NextResponse.json({ error: "Could not confirm service price" }, { status: 503 });
+    const service = serviceRow as Record<string, unknown> | null;
     if (!service || service.is_active === false) {
       return NextResponse.json({ success: false, error: "Service not found" }, { status: 404 });
     }
@@ -228,8 +217,8 @@ export async function POST(req: NextRequest) {
       typeof rawBase === "number" && Number.isFinite(rawBase) ? rawBase : 0;
     const rawUnitPrice = Math.max(0, Math.round(discountedPrice ?? basePrice));
 
-    const [{ data: profileRow }, { data: pricingRow }] = await Promise.all([
-      supabase.from("profiles").select("membership").eq("id", uid).maybeSingle(),
+    const [{ data: profileRow, error: profileError }, { data: pricingRow, error: pricingError }] = await Promise.all([
+      supabase.from("profiles").select("membership, name, phone, account_status").eq("id", uid).maybeSingle(),
       supabase
         .from("platform_settings")
         .select("membership_plans, coupons")
@@ -237,7 +226,14 @@ export async function POST(req: NextRequest) {
         .maybeSingle(),
     ]);
 
-    const profileMembershipRaw = (profileRow as Record<string, unknown> | null)?.membership;
+    if (profileError || pricingError) {
+      return NextResponse.json({ error: "Could not confirm booking details. Please retry." }, { status: 503 });
+    }
+    const profile = profileRow as Record<string, unknown> | null;
+    if (profile?.account_status === "SUSPENDED") {
+      return NextResponse.json({ error: "Account suspended" }, { status: 403 });
+    }
+    const profileMembershipRaw = profile?.membership;
     const membershipTier: MembershipTier =
       profileMembershipRaw === "SMART_CARE" || profileMembershipRaw === "FAMILY_CARE_PLUS"
         ? profileMembershipRaw
@@ -308,6 +304,8 @@ export async function POST(req: NextRequest) {
         const matching = workersData.filter((raw) => {
           const w = raw as Record<string, unknown>;
           if ((w.is_available ?? w.isAvailable) !== true) return false;
+          const pins = w.service_pincodes ?? w.servicePincodes;
+          if (Array.isArray(pins) && pins.length && !pins.includes(pincode)) return false;
           const skills = Array.isArray(w.skills) ? w.skills : [];
           const cats = Array.isArray(w.categories) ? w.categories : [];
           const primary = String(w.primary_category ?? w.primaryCategory ?? "").toLowerCase();
@@ -355,8 +353,8 @@ export async function POST(req: NextRequest) {
       p_worker_id: workerId,
       p_worker_name: workerName,
       p_worker_phone: workerPhone,
-      p_customer_name: null,
-      p_customer_phone: null,
+      p_customer_name: sanitizeString(profile?.name, 100) || null,
+      p_customer_phone: sanitizeString(profile?.phone, 24) || null,
       p_address: address,
       p_coverage_checked_at: nowIso,
       p_scheduled_at: cleanSchedule,

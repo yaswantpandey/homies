@@ -93,6 +93,7 @@ export default function BookingsPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{
     bookingId: string;
+    expectedUpdatedAt: string | null;
     status: string;
     workerId: string;
     totalAmount: string;
@@ -110,7 +111,6 @@ export default function BookingsPage() {
     const queryParam = params.get("q");
     if (queryParam) {
       setSearch(queryParam);
-      setExpandedId(queryParam);
     }
   }, []);
 
@@ -176,6 +176,7 @@ export default function BookingsPage() {
     setSaveMessage(null);
     setDraft({
       bookingId: b.id,
+      expectedUpdatedAt: b.updatedAt,
       status: b.status,
       workerId: b.workerId || "",
       totalAmount: String(b.amount),
@@ -198,6 +199,7 @@ export default function BookingsPage() {
         method: "PATCH",
         body: JSON.stringify({
           bookingId: draft.bookingId,
+          expectedUpdatedAt: draft.expectedUpdatedAt,
           status: draft.status,
           workerId: draft.workerId,
           totalAmount: amt,
@@ -205,6 +207,8 @@ export default function BookingsPage() {
         }),
       });
       setSaveMessage({ ok: true, text: `Updated booking ${draft.bookingId}.` });
+      setDraft(null);
+      setExpandedId(null);
       handleRefresh();
     } catch (err) {
       setSaveMessage({
@@ -625,7 +629,13 @@ export default function BookingsPage() {
                                       <select
                                         value={draft.workerId}
                                         onChange={(e) =>
-                                          setDraft({ ...draft, workerId: e.target.value })
+                                          setDraft({
+                                            ...draft,
+                                            workerId: e.target.value,
+                                            status: ["BOOKING_CONFIRMED", "TECHNICIAN_ASSIGNED"].includes(draft.status)
+                                              ? (e.target.value ? "TECHNICIAN_ASSIGNED" : "BOOKING_CONFIRMED")
+                                              : draft.status,
+                                          })
                                         }
                                         className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line font-semibold text-ink"
                                       >

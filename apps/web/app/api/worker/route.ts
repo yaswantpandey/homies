@@ -69,13 +69,14 @@ export async function GET(req: NextRequest) {
     let availableBookings: Array<Record<string, unknown>> = [];
 
     if (worker) {
-      const { data: bookingsData } = await supabase
+      const { data: bookingsData, error: jobsError } = await supabase
         .from("bookings")
         .select("*")
         .eq("worker_id", uid)
         .order("created_at", { ascending: false })
         .limit(50);
 
+      if (jobsError) return NextResponse.json({ error: "Could not load assigned jobs" }, { status: 503 });
       bookings = (bookingsData ?? []).map((row) =>
         mapBookingRow(row as Record<string, unknown>, { stripOtps: true })
       );
@@ -87,7 +88,7 @@ export async function GET(req: NextRequest) {
             .map((t) => t.toLowerCase())
             .filter(Boolean)
         );
-        const { data: openData } = await supabase
+        const { data: openData, error: openError } = await supabase
           .from("bookings")
           .select("*")
           .eq("status", "BOOKING_CONFIRMED")
@@ -95,13 +96,25 @@ export async function GET(req: NextRequest) {
           .order("created_at", { ascending: false })
           .limit(30);
 
+        if (openError) return NextResponse.json({ error: "Could not load open jobs" }, { status: 503 });
         availableBookings = (openData ?? [])
           .filter((row) => {
             const r = row as Record<string, unknown>;
             const cat = String(r.service_category ?? r.serviceCategory ?? "").toLowerCase();
-            return cat ? tradeSet.has(cat) : false;
+            const pin = isPlainObject(r.address) ? String(r.address.pincode ?? "") : "";
+            return tradeSet.has(cat) && (!worker.servicePincodes.length || worker.servicePincodes.includes(pin));
           })
-          .map((row) => mapBookingRow(row as Record<string, unknown>, { stripOtps: true }));
+          .map((row) => {
+            // Only the assigned partner needs the exact address and customer contact.
+            const job = mapBookingRow(row as Record<string, unknown>, { stripOtps: true });
+            const area = isPlainObject(job.address) ? job.address : {};
+            return {
+              id: job.id, status: job.status, serviceName: job.serviceName,
+              serviceCategory: job.serviceCategory, scheduledAt: job.scheduledAt,
+              paymentMethod: job.paymentMethod, totalAmount: job.totalAmount,
+              address: { city: area.city, pincode: area.pincode },
+            };
+          });
       }
     }
 
@@ -151,12 +164,13 @@ export async function POST(req: NextRequest) {
 
   try {
     const uid = auth.principal.uid;
-    const { data: existingRow } = await supabase
+    const { data: existingRow, error: existingError } = await supabase
       .from("workers")
       .select("*")
       .eq("id", uid)
       .maybeSingle();
 
+    if (existingError) return NextResponse.json({ error: "Could not load your application" }, { status: 503 });
     const existing = existingRow ? mapWorkerRow(existingRow as Record<string, unknown>) : null;
 
     const name = typeof body.name === "string" ? body.name.replace(/[<>]/g, "").trim() : "";
@@ -318,6 +332,21 @@ export async function POST(req: NextRequest) {
     const panDocPath =
       sanitizeStorageDocPath(uid, body.panDocPath) || existing?.panDocPath || "";
 
+    if (!aadhaarDocPath || (body.aadhaarDocPath !== undefined && !sanitizeStorageDocPath(uid, body.aadhaarDocPath)) ||
+        (body.panDocPath !== undefined && !sanitizeStorageDocPath(uid, body.panDocPath))) {
+      return NextResponse.json({ error: "Reattach your verification document before submitting." }, { status: 400 });
+    }
+    const uploads = [
+      aadhaarDocPath !== existing?.aadhaarDocPath ? aadhaarDocPath : "",
+      panDocPath !== existing?.panDocPath ? panDocPath : "",
+    ].filter(Boolean);
+    for (const path of uploads) {
+      const { data: stored } = await supabase.storage.from("kyc-documents").exists(path);
+      if (!stored) {
+        return NextResponse.json({ error: "Upload incomplete. Reattach your document." }, { status: 400 });
+      }
+    }
+
     const rawBank =
       typeof body.bankAccount === "string" ? body.bankAccount.replace(/\D/g, "") : "";
     let bankLast4 = existing?.bankLast4 || "";
@@ -377,6 +406,8 @@ export async function POST(req: NextRequest) {
       !existing ||
       existing.kycStatus === "REJECTED" ||
       existing.aadhaarLast4 !== aadhaarLast4 ||
+      existing.aadhaarDocPath !== aadhaarDocPath ||
+      existing.panDocPath !== panDocPath ||
       categoriesChanged ||
       Boolean(panMasked && existing.panMasked && existing.panMasked !== panMasked);
 
@@ -460,12 +491,13 @@ export async function PATCH(req: NextRequest) {
 
     // Branch A: Partner availability toggle (Online / Offline)
     if (typeof body.isAvailable === "boolean" && !body.bookingId) {
-      const { data: workerRow } = await supabase
+      const { data: workerRow, error: lookupError } = await supabase
         .from("workers")
         .select("kyc_status")
         .eq("id", uid)
         .maybeSingle();
 
+      if (lookupError) return NextResponse.json({ error: "Could not check verification" }, { status: 503 });
       if (!workerRow) {
         return NextResponse.json({ error: "Complete partner onboarding first" }, { status: 404 });
       }
@@ -477,12 +509,15 @@ export async function PATCH(req: NextRequest) {
       }
 
       const updatedAt = new Date().toISOString();
-      const { error } = await supabase
+      const { data: changed, error } = await supabase
         .from("workers")
         .update({ is_available: body.isAvailable, updated_at: updatedAt })
-        .eq("id", uid);
+        .eq("id", uid)
+        .eq("kyc_status", "VERIFIED")
+        .select("id")
+        .maybeSingle();
 
-      if (error) {
+      if (!changed || error) {
         return NextResponse.json({ error: "Failed to update availability" }, { status: 500 });
       }
 

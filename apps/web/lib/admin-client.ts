@@ -14,7 +14,7 @@ export async function logout() {
     sessionStorage.removeItem("admin_email");
   }
   document.cookie = "admin_token=; Max-Age=0; Path=/; SameSite=Strict";
-  await adminSupabase.auth.signOut().catch(() => undefined);
+  await adminSupabase.auth.signOut({ scope: "local" }).catch(() => undefined);
 }
 
 export async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -29,7 +29,7 @@ export async function adminRequest<T>(path: string, init: RequestInit = {}): Pro
       cache: "no-store",
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     });
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401 || (response.status === 403 && path === "session")) {
       await logout();
       throw new Error("Administrator access is required.");
     }

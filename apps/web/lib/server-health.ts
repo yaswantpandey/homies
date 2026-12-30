@@ -1,6 +1,6 @@
 "use client";
 
-let cachedServerReady: boolean | null = null;
+let readyUntil = 0;
 let pendingProbe: Promise<boolean> | null = null;
 
 /**
@@ -9,9 +9,8 @@ let pendingProbe: Promise<boolean> | null = null;
  * immediately enabling full live sync once SUPABASE_SECRET_KEY is configured.
  */
 export async function isServerAuthReady(signal?: AbortSignal): Promise<boolean> {
-  if (cachedServerReady !== null) {
-    return cachedServerReady;
-  }
+  if (signal?.aborted) return false;
+  if (Date.now() < readyUntil) return true;
 
   if (!pendingProbe) {
     pendingProbe = fetch("/api/health", { cache: "no-store" })
@@ -22,7 +21,7 @@ export async function isServerAuthReady(signal?: AbortSignal): Promise<boolean> 
       })
       .catch(() => false)
       .then((ready) => {
-        cachedServerReady = ready;
+        readyUntil = ready ? Date.now() + 30_000 : 0;
         return ready;
       })
       .finally(() => {
@@ -30,13 +29,10 @@ export async function isServerAuthReady(signal?: AbortSignal): Promise<boolean> 
       });
   }
 
-  if (signal?.aborted) {
-    return false;
-  }
-
-  return pendingProbe;
+  const result = await pendingProbe;
+  return !signal?.aborted && result;
 }
 
 export function resetServerAuthCache() {
-  cachedServerReady = null;
+  readyUntil = 0;
 }
