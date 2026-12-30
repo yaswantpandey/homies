@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object HomeNav      : NavKey
 @Serializable data object ServicesNav  : NavKey
+@Serializable data object LocationNav : NavKey
 @Serializable data object CartNav      : NavKey
 @Serializable data object OrdersNav    : NavKey
 @Serializable data object ProfileNav   : NavKey

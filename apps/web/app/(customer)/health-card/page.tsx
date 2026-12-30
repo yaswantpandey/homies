@@ -19,65 +19,66 @@ export default function HealthCardPage() {
       <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-10">
         
         {/* ── Page Hero Header ── */}
-        <div className="text-center space-y-4">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold shadow-sm">
-            <VerifiedIcon style={{ fontSize: 16 }} className="text-emerald-600 animate-pulse" />
-            <span>Prayagraj Official Home Safety Standard</span>
+        <div className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] text-ink border border-line rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-card">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-surface/85 border border-line text-primary text-xs font-bold shadow-xs">
+            <VerifiedIcon style={{ fontSize: 16 }} />
+            <span>Prayagraj Self-Audit Safety Pass</span>
           </div>
 
-          <h1 className="text-3xl md:text-4xl font-black text-text-primary tracking-tight">
-            Smart Home <span className="text-transparent bg-clip-text bg-gradient-to-r from-accent-indigo via-purple-600 to-accent-emerald">Health Card & Safety Pass</span>
+          <h1 className="font-display text-2xl md:text-4xl font-extrabold text-ink tracking-tight">
+            Smart Home <span className="text-primary">Health Card &amp; Safety Pass</span>
           </h1>
 
-          <p className="text-text-secondary text-sm md:text-base max-w-xl mx-auto font-medium leading-relaxed">
-            Instant 0–100 Safety Index calculation. Detect hidden electrical, plumbing, and appliance hazards before expensive breakdowns happen.
+          <p className="text-ink-secondary text-sm md:text-base max-w-xl mx-auto leading-relaxed">
+            Instant 0–100 Safety Index self-audit across wiring, plumbing, and appliance upkeep
+            before costly breakdowns happen.
           </p>
 
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-3 gap-3 max-w-md mx-auto pt-2">
             {[
-              { v: "100% Free", l: "No hidden cost", icon: <ShieldIcon fontSize="small" className="text-accent-emerald" /> },
-              { v: "2 Mins", l: "Quick Assessment", icon: <SpeedIcon fontSize="small" className="text-accent-indigo" /> },
-              { v: "Instant Pass", l: "Digital Certificate", icon: <VerifiedIcon fontSize="small" className="text-amber-500" /> },
+              { v: "100% Free", l: "No hidden cost", icon: <ShieldIcon fontSize="small" className="text-primary" /> },
+              { v: "2 Mins", l: "Quick Questionnaire", icon: <SpeedIcon fontSize="small" className="text-primary" /> },
+              { v: "Instant Pass", l: "Preventive Checklist", icon: <VerifiedIcon fontSize="small" className="text-[#D99B26]" /> },
             ].map((s) => (
-              <div key={s.l} className="bg-white border border-brand-border rounded-2xl p-3 text-center shadow-sm">
+              <div key={s.l} className="bg-surface border border-line rounded-xl p-3 text-center shadow-card text-ink">
                 <div className="flex justify-center mb-1">{s.icon}</div>
-                <p className="font-extrabold text-xs text-text-primary">{s.v}</p>
-                <p className="text-[10px] text-text-muted">{s.l}</p>
+                <p className="font-bold text-xs text-ink">{s.v}</p>
+                <p className="text-[10px] text-ink-secondary">{s.l}</p>
               </div>
             ))}
           </div>
         </div>
 
         {/* ── Key Audit Domain Badges ── */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-white border border-amber-100 rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-surface border border-line rounded-2xl p-3.5 flex items-center gap-3 shadow-card">
+            <div className="p-2.5 rounded-xl bg-accent-amber-light text-[#D99B26]">
               <ElectricBoltIcon fontSize="small" />
             </div>
             <div>
-              <p className="text-xs font-extrabold text-slate-900">Electrical</p>
-              <p className="text-[10px] text-slate-500">Wiring & MCB check</p>
+              <p className="text-xs font-bold text-ink">Electrical</p>
+              <p className="text-[10px] text-ink-secondary">Wiring &amp; MCB check</p>
             </div>
           </div>
 
-          <div className="bg-white border border-blue-100 rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600">
+          <div className="bg-surface border border-line rounded-2xl p-3.5 flex items-center gap-3 shadow-card">
+            <div className="p-2.5 rounded-xl bg-primary-tint text-primary">
               <WaterDropIcon fontSize="small" />
             </div>
             <div>
-              <p className="text-xs font-extrabold text-slate-900">Plumbing</p>
-              <p className="text-[10px] text-slate-500">Pipeline & Tank age</p>
+              <p className="text-xs font-bold text-ink">Plumbing</p>
+              <p className="text-[10px] text-ink-secondary">Pipeline &amp; Tank age</p>
             </div>
           </div>
 
-          <div className="bg-white border border-indigo-100 rounded-2xl p-3.5 flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="bg-surface border border-line rounded-2xl p-3.5 flex items-center gap-3 shadow-card">
+            <div className="p-2.5 rounded-xl bg-primary-tint text-primary">
               <KitchenIcon fontSize="small" />
             </div>
             <div>
-              <p className="text-xs font-extrabold text-slate-900">Appliances</p>
-              <p className="text-[10px] text-slate-500">Service due alerts</p>
+              <p className="text-xs font-bold text-ink">Appliances</p>
+              <p className="text-[10px] text-ink-secondary">Service due alerts</p>
             </div>
           </div>
         </div>

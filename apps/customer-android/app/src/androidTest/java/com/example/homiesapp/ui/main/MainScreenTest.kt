@@ -1,26 +1,52 @@
 package com.example.homiesapp.ui.main
 
-import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import org.junit.Before
+import androidx.compose.ui.test.performClick
+import com.example.homiesapp.BuildConfig
+import com.example.homiesapp.MainActivity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** UI tests for [com.example.homiesapp.ui.main.MainScreen]. */
 class MainScreenTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-  @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+    private fun tab(label: String) = compose.onNode(hasText(label) and isSelectable())
 
-  @Before
-  fun setup() {
-    composeTestRule.setContent { MainScreen(FAKE_DATA) }
-  }
+    @Test
+    fun supabaseConfiguration_matchesInstalledVariant() {
+        assertEquals(BuildConfig.APPLICATION_ID, compose.activity.packageName)
+        assertTrue(BuildConfig.SUPABASE_URL.startsWith("https://"))
+        assertTrue(BuildConfig.SUPABASE_PUBLISHABLE_KEY.isNotBlank())
+        if (!BuildConfig.LOCAL_DEMO) {
+            assertEquals("com.ecotech.homies", compose.activity.packageName)
+        }
+    }
 
-  @Test
-  fun firstItem_exists() {
-    FAKE_DATA.forEach { composeTestRule.onNodeWithText("Hello $it!").assertExists() }
-  }
+    @Test
+    fun location_requiresAddressBeforeConfirmation() {
+        compose.onNodeWithText("Set service location", substring = true).performClick()
+        compose.onNodeWithText("Use my location").assertIsDisplayed()
+        compose.onNodeWithText("Confirm location").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Back").performClick()
+        tab("Home").assertIsSelected()
+    }
+
+    @Test
+    fun home_opensServiceCatalogAndReturns() {
+        tab("Home").assertIsSelected()
+        tab("Services").performClick()
+        tab("Services").assertIsSelected()
+        compose.onNodeWithText("Search services...").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        tab("Home").assertIsSelected()
+    }
 }
-
-private val FAKE_DATA = listOf("Sample1", "Sample2", "Sample3")

@@ -5,6 +5,7 @@ export type {
   BookingStatus,
   ServiceCategory,
   MembershipTier,
+  NotificationPreferences,
   User,
   Address,
   Service,

@@ -48,9 +48,9 @@ export function StatusStepper({ currentStatus, timestamps = {} }: StatusStepperP
                 <div
                   className={clsx(
                     "w-10 h-10 rounded-full flex items-center justify-center z-10 transition-all duration-300 flex-shrink-0",
-                    isCompleted && "bg-accent-emerald text-white",
-                    isCurrent && "bg-brand-black text-white ring-4 ring-brand-black/20",
-                    isPending && "bg-white border-2 border-brand-border text-text-muted"
+                    isCompleted && "bg-fk-green text-white",
+                    isCurrent && "bg-fk-blue text-white ring-4 ring-fk-blue/20",
+                    isPending && "bg-white border-2 border-fk-border text-text-muted"
                   )}
                 >
                   {isCompleted
@@ -64,7 +64,7 @@ export function StatusStepper({ currentStatus, timestamps = {} }: StatusStepperP
                   <div
                     className={clsx(
                       "w-0.5 flex-1 min-h-[40px] mt-1 mb-1 transition-all duration-500",
-                      isCompleted ? "bg-accent-emerald" : "bg-brand-border"
+                      isCompleted ? "bg-fk-green" : "bg-fk-border"
                     )}
                   />
                 )}
@@ -77,8 +77,8 @@ export function StatusStepper({ currentStatus, timestamps = {} }: StatusStepperP
                     <p
                       className={clsx(
                         "text-sm font-bold leading-tight",
-                        isCompleted && "text-accent-emerald",
-                        isCurrent && "text-text-primary",
+                        isCompleted && "text-fk-green",
+                        isCurrent && "text-fk-blue",
                         isPending && "text-text-muted"
                       )}
                     >

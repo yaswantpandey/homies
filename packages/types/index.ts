@@ -19,6 +19,11 @@ export type ServiceCategory =
 
 export type MembershipTier = "FREE" | "SMART_CARE" | "FAMILY_CARE_PLUS";
 
+export interface NotificationPreferences {
+  whatsapp: boolean;
+  sms: boolean;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -27,6 +32,7 @@ export interface User {
   photoURL?: string;     // Google profile photo URL
   membership: MembershipTier;
   avatarUrl?: string;
+  notifications?: NotificationPreferences;
 }
 
 
@@ -38,6 +44,8 @@ export interface Address {
   city: string;
   state: string;
   pincode: string;
+  latitude?: number;
+  longitude?: number;
   isDefault: boolean;
 }
 
@@ -75,6 +83,8 @@ export interface Booking {
   endOtp?: string;
   beforePhotoUrl?: string;
   afterPhotoUrl?: string;
+  paymentMethod?: "CASH" | "ONLINE" | "UPI" | "CARD" | "WALLET";
+  paymentStatus?: "PAY_ON_COMPLETION" | "PAID" | "PENDING";
   totalAmount: number;
   createdAt: string;
 }

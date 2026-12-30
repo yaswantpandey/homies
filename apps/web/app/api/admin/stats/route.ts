@@ -1,80 +1,94 @@
+import { authenticate } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminDb } from "@/lib/firebase-admin";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
-const MOCK_STATS = {
-  totalBookings: 1842, activeBookings: 1842, completedBookings: 980,
-  totalWorkers: 12491, verifiedWorkers: 9823, pendingKyc: 47,
-  openDisputes: 23, totalRevenue: 4821900, gmvToday: 482190,
-  gmvMonth: 12400000, avgRating: 4.87, totalCustomers: 2140000,
-};
-
-// GET /api/admin/stats — Live dashboard metrics from Firestore
+// GET /api/admin/stats — Live dashboard metrics from Supabase Postgres
 export async function GET(req: NextRequest) {
+  const auth = await authenticate(req, true);
+  if (auth.error) return auth.error;
+
   try {
-    const db = getAdminDb();
-    if (!db) {
-      return NextResponse.json({ success: true, stats: MOCK_STATS, source: "mock" });
-    }
+    const supabase = getSupabaseAdmin();
+    if (!supabase) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
 
     const [
-      bookingsSnap,
-      workersSnap,
-      verifiedWorkersSnap,
-      pendingKycSnap,
-      completedSnap,
-      settledSnap,
-      disputeSnap,
+      totalBookingsRes,
+      activeBookingsRes,
+      completedRes,
+      settledRes,
+      disputesRes,
+      totalWorkersRes,
+      verifiedWorkersRes,
+      pendingKycRes,
+      totalCustomersRes,
+      totalServicesRes,
+      totalCategoriesRes,
     ] = await Promise.all([
-      db.collection("bookings").count().get(),
-      db.collection("workers").count().get(),
-      db.collection("workers").where("kycStatus", "==", "VERIFIED").count().get(),
-      db.collection("workers").where("kycStatus", "==", "PENDING").count().get(),
-      db.collection("bookings").where("status", "==", "JOB_COMPLETED").count().get(),
-      db.collection("bookings").where("status", "==", "PAYMENT_SETTLED").count().get(),
-      db.collection("bookings").where("status", "==", "DISPUTE").count().get(),
+      supabase.from("bookings").select("id", { count: "exact", head: true }),
+      supabase
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .in("status", [
+          "BOOKING_CONFIRMED",
+          "TECHNICIAN_ASSIGNED",
+          "ON_THE_WAY",
+          "JOB_STARTED",
+        ]),
+      supabase
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "JOB_COMPLETED"),
+      supabase
+        .from("bookings")
+        .select("total_amount", { count: "exact" })
+        .eq("status", "PAYMENT_SETTLED")
+        .limit(1000),
+      supabase
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["DISPUTE", "DISPUTED"]),
+      supabase.from("workers").select("id", { count: "exact", head: true }),
+      supabase
+        .from("workers")
+        .select("id", { count: "exact", head: true })
+        .eq("kyc_status", "VERIFIED"),
+      supabase
+        .from("workers")
+        .select("id", { count: "exact", head: true })
+        .eq("kyc_status", "PENDING"),
+      supabase.from("profiles").select("id", { count: "exact", head: true }),
+      supabase.from("services").select("id", { count: "exact", head: true }),
+      supabase.from("categories").select("id", { count: "exact", head: true }),
     ]);
 
-    const settledBookings = await db
-      .collection("bookings")
-      .where("status", "==", "PAYMENT_SETTLED")
-      .select("totalAmount")
-      .get();
-
-    const totalRevenue = settledBookings.docs.reduce(
-      (sum, doc) => sum + (doc.data().totalAmount ?? 0),
+    const settledRows = (settledRes.data ?? []) as Array<Record<string, unknown>>;
+    const totalRevenue = settledRows.reduce(
+      (sum, r) => sum + (Number(r.total_amount ?? r.totalAmount) || 0),
       0
     );
 
-    const activeSnap = await db
-      .collection("bookings")
-      .where("status", "in", [
-        "BOOKING_CONFIRMED",
-        "TECHNICIAN_ASSIGNED",
-        "ON_THE_WAY",
-        "JOB_STARTED",
-      ])
-      .count()
-      .get();
-
     const stats = {
-      totalBookings:    bookingsSnap.data().count,
-      activeBookings:   activeSnap.data().count,
-      completedBookings:completedSnap.data().count + settledSnap.data().count,
-      totalWorkers:     workersSnap.data().count,
-      verifiedWorkers:  verifiedWorkersSnap.data().count,
-      pendingKyc:       pendingKycSnap.data().count,
-      openDisputes:     disputeSnap.data().count,
+      totalBookings: totalBookingsRes.count ?? 0,
+      activeBookings: activeBookingsRes.count ?? 0,
+      completedBookings: (completedRes.count ?? 0) + (settledRes.count ?? settledRows.length),
+      totalWorkers: totalWorkersRes.count ?? 0,
+      verifiedWorkers: verifiedWorkersRes.count ?? 0,
+      pendingKyc: pendingKycRes.count ?? 0,
+      openDisputes: disputesRes.count ?? 0,
       totalRevenue,
-      gmvToday:         482190,
-      gmvMonth:         12400000,
-      avgRating:        4.87,
-      totalCustomers:   2140000,
+      totalCustomers: totalCustomersRes.count ?? 0,
+      totalServices: totalServicesRes.count ?? 0,
+      totalCategories: totalCategoriesRes.count ?? 0,
     };
 
-    return NextResponse.json({ success: true, stats }, {
-      headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120" },
-    });
-  } catch (error: any) {
-    return NextResponse.json({ success: true, stats: MOCK_STATS, source: "fallback" });
+    return NextResponse.json(
+      { success: true, stats },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to read dashboard statistics" },
+      { status: 503 }
+    );
   }
 }

@@ -7,57 +7,66 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// ─── HomiesApp Light Scheme ───────────────────────────────────────────────
+// ─── Homies Light Scheme (Teal & Warm Ivory Theme) ──────────────────────────
 private val HomiesLightColorScheme = lightColorScheme(
-    primary          = BrandBlack,
-    onPrimary        = White,
-    primaryContainer = AmberLight,
-    onPrimaryContainer = AmberDark,
+    primary              = HomiesTeal,
+    onPrimary            = White,
+    primaryContainer     = HomiesTealTint,
+    onPrimaryContainer   = HomiesTealDeep,
 
-    secondary        = EmeraldAccent,
-    onSecondary      = White,
-    secondaryContainer = EmeraldLight,
-    onSecondaryContainer = EmeraldDark,
+    secondary            = SuccessGreen,
+    onSecondary          = White,
+    secondaryContainer   = HomiesTealTint,
+    onSecondaryContainer = HomiesTealDeep,
 
-    tertiary         = IndigoAccent,
-    onTertiary       = White,
-    tertiaryContainer = IndigoLight,
-    onTertiaryContainer = IndigoAccent,
+    tertiary             = HomiesAmber,
+    onTertiary           = TextPrimaryLight,
+    tertiaryContainer    = HomiesAmberLight,
+    onTertiaryContainer  = WarningAmber,
 
-    background       = BrandSurface,
-    onBackground     = TextPrimary,
+    background           = CanvasLight,
+    onBackground         = TextPrimaryLight,
 
-    surface          = White,
-    onSurface        = TextPrimary,
-    surfaceVariant   = Color(0xFFF3F4F6),
-    onSurfaceVariant = TextSecondary,
+    surface              = SurfaceLight,
+    onSurface            = TextPrimaryLight,
+    surfaceVariant       = ElevatedLight,
+    onSurfaceVariant     = TextSecondaryLight,
 
-    outline          = BrandBorder,
-    outlineVariant   = Color(0xFFD1D5DB),
+    outline              = BorderLight,
+    outlineVariant       = Color(0xFFCBD5E1),
 
-    error            = Color(0xFFEF4444),
-    onError          = White,
+    error                = ErrorRed,
+    onError              = White,
 )
 
-// ─── HomiesApp Dark Scheme ────────────────────────────────────────────────
+// ─── Homies Dark Scheme (Teal Mint & Charcoal Slate Theme) ───────────────────
 private val HomiesDarkColorScheme = darkColorScheme(
-    primary          = AmberAccent,
-    onPrimary        = BrandBlack,
-    primaryContainer = BrandBlack2,
-    onPrimaryContainer = AmberAccent,
+    primary              = HomiesTealMint,
+    onPrimary            = CanvasDark,
+    primaryContainer     = HomiesTealDarkDeep,
+    onPrimaryContainer   = HomiesTealMint,
 
-    secondary        = EmeraldAccent,
-    onSecondary      = White,
+    secondary            = HomiesTeal,
+    onSecondary          = White,
+    secondaryContainer   = ElevatedDark,
+    onSecondaryContainer = HomiesTealMint,
 
-    background       = BrandBlack,
-    onBackground     = White,
+    tertiary             = HomiesAmber,
+    onTertiary           = CanvasDark,
 
-    surface          = BrandBlack2,
-    onSurface        = White,
-    surfaceVariant   = Color(0xFF334155),
-    onSurfaceVariant = Color(0xFF94A3B8),
+    background           = CanvasDark,
+    onBackground         = TextPrimaryDark,
 
-    outline          = Color(0xFF475569),
+    surface              = SurfaceDark,
+    onSurface            = TextPrimaryDark,
+    surfaceVariant       = ElevatedDark,
+    onSurfaceVariant     = TextSecondaryDark,
+
+    outline              = BorderDark,
+    outlineVariant       = ElevatedDark,
+
+    error                = Color(0xFFF87171),
+    onError              = CanvasDark,
 )
 
 @Composable

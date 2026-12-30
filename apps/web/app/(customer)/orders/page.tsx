@@ -2,201 +2,520 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { format } from "date-fns";
 import { StatusStepper } from "@/components/booking/StatusStepper";
-import { OTPGate } from "@/components/booking/OTPGate";
+import { type AuthSessionUser, useFirebaseAuth } from "@/components/auth/AuthProvider";
+import { isServerAuthReady, resetServerAuthCache } from "@/lib/server-health";
+import { fetchWithRetry } from "@/lib/resilient-fetch";
+import { addressPin, osmLink } from "@/lib/location";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import PersonIcon from "@mui/icons-material/Person";
 import PhoneIcon from "@mui/icons-material/Phone";
+import EmailIcon from "@mui/icons-material/Email";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import StarIcon from "@mui/icons-material/Star";
 import SosIcon from "@mui/icons-material/Sos";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
-import type { BookingStatus } from "@/lib/types";
-import { format } from "date-fns";
+import CloseIcon from "@mui/icons-material/Close";
+import ShieldIcon from "@mui/icons-material/Shield";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import type { Booking, BookingStatus } from "@/lib/types";
+import { clsx } from "clsx";
 
-// Mock booking data — replace with API fetch
-const MOCK_BOOKING = {
-  id: "BKG-2024-001",
-  status: "ON_THE_WAY" as BookingStatus,
-  serviceName: "AC Service (1.5 Ton Split)",
-  category: "appliances",
-  totalAmount: 499,
-  scheduledAt: new Date().toISOString(),
-  address: { line1: "Flat 4B, Green Valley Heights", city: "Civil Lines, Prayagraj", pincode: "211001" },
-  worker: { name: "Ramesh Kumar", phone: "9876543210", rating: 4.9, jobs: 2341 },
-  startOtp: "7842",
-  endOtp: "3619",
-  timestamps: {
-    BOOKING_CONFIRMED:   new Date(Date.now() - 3600000).toISOString(),
-    TECHNICIAN_ASSIGNED: new Date(Date.now() - 1800000).toISOString(),
-    ON_THE_WAY:          new Date(Date.now() - 600000).toISOString(),
-  },
-};
+type Order = Booking & { serviceName: string };
+type OrderFilter = "all" | "active" | "completed";
 
 export default function OrdersPage() {
-  const [otpModal, setOtpModal] = useState<null | "start" | "end">(null);
-  const [currentStatus, setCurrentStatus] = useState<BookingStatus>(MOCK_BOOKING.status);
-  const booking = { ...MOCK_BOOKING, status: currentStatus };
+  const { firebaseUser, loading } = useFirebaseAuth();
 
-  const handleOtpSuccess = () => {
-    if (otpModal === "start") setCurrentStatus("JOB_STARTED");
-    if (otpModal === "end")   setCurrentStatus("JOB_COMPLETED");
-    setOtpModal(null);
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] bg-fk-canvas flex items-center justify-center p-4">
+        <div className="bg-white border border-fk-border rounded-xl px-6 py-5 shadow-card text-sm font-semibold text-text-secondary">
+          Loading your bookings…
+        </div>
+      </div>
+    );
+  }
+
+  if (!firebaseUser) {
+    return (
+      <div className="min-h-[60vh] bg-fk-canvas flex items-center justify-center px-0 sm:px-6 py-6 pb-28">
+        <div className="bg-white border-y sm:border border-fk-border rounded-none sm:rounded-2xl p-6 sm:p-8 max-w-md w-full text-center sm:shadow-card space-y-4">
+          <h1 className="text-xl font-black text-text-primary">Track Your Service Bookings</h1>
+          <p className="text-sm text-text-secondary">
+            Sign in with your Google account or email &amp; password to view live order status,
+            technician arrival, and OTP verification codes.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-1">
+            <Link
+              href="/auth?next=/orders"
+              className="inline-flex items-center justify-center px-6 py-2.5 bg-fk-blue hover:bg-fk-blue-dark text-white text-sm font-black rounded-lg shadow-xs transition-colors"
+            >
+              Sign in to View Orders
+            </Link>
+            <Link
+              href="/services"
+              className="inline-flex items-center justify-center px-6 py-2.5 bg-fk-canvas border border-fk-border hover:border-fk-blue text-text-primary text-sm font-bold rounded-lg transition-colors"
+            >
+              Browse Services
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <Orders key={firebaseUser.uid} user={firebaseUser} />;
+}
+
+function Orders({ user }: { user: AuthSessionUser }) {
+  const [orders, setOrders] = useState<Order[]>();
+  const [error, setError] = useState(false);
+  const [setupPending, setSetupPending] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [filter, setFilter] = useState<OrderFilter>("all");
+  const [sosBooking, setSosBooking] = useState<Order | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
+  const [isNewOrder, setIsNewOrder] = useState(false);
+
+  React.useEffect(() => {
+    if (typeof window !== "undefined") {
+      setIsNewOrder(new URLSearchParams(window.location.search).get("new") === "1");
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    setError(false);
+    setSetupPending(false);
+
+    async function load() {
+      const ready = await isServerAuthReady(controller.signal);
+      if (!ready) {
+        if (!controller.signal.aborted) {
+          setSetupPending(true);
+          setOrders([]);
+        }
+        return;
+      }
+      const token = await user.getIdToken();
+      const response = await fetchWithRetry("/api/bookings", {
+        headers: { Authorization: "Bearer " + token },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const { bookings } = await response.json();
+      if (!controller.signal.aborted) setOrders(bookings);
+    }
+
+    load().catch(() => {
+      if (!controller.signal.aborted) setError(true);
+    });
+    return () => controller.abort();
+  }, [user, reloadTick]);
+
+  const handleCopyBookingId = async (bookingId: string) => {
+    try {
+      await navigator.clipboard.writeText(bookingId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      setCopiedId(false);
+    }
   };
 
-  const statusVariantMap: Record<BookingStatus, "info" | "purple" | "warning" | "success" | "default" | "muted"> = {
-    BOOKING_CONFIRMED:   "info",
+  if (setupPending) {
+    return (
+      <div className="min-h-[60vh] bg-canvas px-0 sm:px-6 py-6 pb-28">
+        <div className="max-w-xl mx-auto bg-surface border-y sm:border border-line rounded-none sm:rounded-2xl p-6 text-center sm:shadow-card space-y-3">
+          <p className="text-sm font-bold text-ink">
+            Live Booking Sync Setup Pending
+          </p>
+          <p className="text-xs text-ink-secondary">
+            Configure <code className="font-mono text-ink">SUPABASE_SECRET_KEY</code> in
+            Vercel Environment Variables to load customer orders from Supabase.
+          </p>
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                resetServerAuthCache();
+                setReloadTick((n) => n + 1);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold rounded-xl"
+            >
+              <RefreshIcon style={{ fontSize: 15 }} /> Retry
+            </button>
+            <Link
+              href="/services"
+              className="inline-flex items-center px-4 py-2 bg-elevated border border-line text-ink text-xs font-bold rounded-xl hover:border-primary"
+            >
+              Browse Services
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-[60vh] bg-fk-canvas px-0 sm:px-6 py-6 pb-28">
+        <div
+          role="alert"
+          className="max-w-xl mx-auto bg-white border-y sm:border border-rose-200 rounded-none sm:rounded-2xl p-6 text-center sm:shadow-card space-y-3"
+        >
+          <p className="text-sm font-extrabold text-rose-700">
+            Could not load bookings right now.
+          </p>
+          <p className="text-xs text-text-muted">
+            Check your connection or try refreshing. You can still browse or book home services.
+          </p>
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setReloadTick((n) => n + 1)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-fk-blue hover:bg-fk-blue-dark text-white text-xs font-black rounded-lg"
+            >
+              <RefreshIcon style={{ fontSize: 15 }} /> Try Again
+            </button>
+            <Link
+              href="/services"
+              className="inline-flex items-center px-4 py-2 bg-fk-canvas border border-fk-border text-text-primary text-xs font-bold rounded-lg hover:border-fk-blue"
+            >
+              Browse Services
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!orders) {
+    return (
+      <div className="min-h-[60vh] bg-fk-canvas px-0 sm:px-6 py-6 pb-28">
+        <div className="max-w-4xl mx-auto space-y-3">
+          <div className="h-24 bg-white border-y sm:border border-fk-border sm:rounded-2xl animate-pulse" />
+          <div className="h-56 bg-white border-y sm:border border-fk-border sm:rounded-2xl animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!orders.length) {
+    return (
+      <div className="min-h-[60vh] bg-fk-canvas flex items-center justify-center px-0 sm:px-6 py-6 pb-28">
+        <div className="bg-white border-y sm:border border-fk-border rounded-none sm:rounded-2xl p-6 sm:p-8 max-w-md w-full text-center sm:shadow-card space-y-4">
+          <h1 className="text-lg font-black text-text-primary">No bookings yet</h1>
+          <p className="text-sm text-text-secondary">
+            Book verified electricians, plumbers, cleaners, or AC experts in 45 minutes.
+          </p>
+          <Link
+            href="/services"
+            className="inline-flex items-center justify-center px-6 py-3 bg-primary-cta hover:bg-primary-deep text-white text-sm font-bold rounded-xl shadow-xs transition-colors"
+          >
+            Browse Home Services
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const activeCount = orders.filter(
+    (o) => o.status !== "JOB_COMPLETED" && o.status !== "PAYMENT_SETTLED"
+  ).length;
+  const completedCount = orders.length - activeCount;
+
+  const filteredOrders = orders.filter((o) => {
+    const isCompleted = o.status === "JOB_COMPLETED" || o.status === "PAYMENT_SETTLED";
+    if (filter === "active") return !isCompleted;
+    if (filter === "completed") return isCompleted;
+    return true;
+  });
+
+  return (
+    <div className="bg-fk-canvas min-h-screen pb-32 md:pb-12">
+      {/* Calm Teal My Bookings Header */}
+      <div className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] text-ink border-b border-line py-5 sm:py-7">
+        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink">
+              My Service Bookings
+            </h1>
+            <p className="text-xs sm:text-sm text-ink-secondary mt-0.5">
+              {orders.length} total · {activeCount} active · {completedCount} completed
+            </p>
+          </div>
+          <Link
+            href="/services"
+            className="self-start sm:self-auto px-4 py-2.5 bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+          >
+            + Book New Service
+          </Link>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="bg-surface border-b border-line">
+        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto scrollbar-hide">
+          {(
+            [
+              { id: "all", label: `All (${orders.length})` },
+              { id: "active", label: `Active (${activeCount})` },
+              { id: "completed", label: `Completed (${completedCount})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={clsx(
+                "px-3.5 py-1.5 rounded-full text-xs font-bold border whitespace-nowrap transition-colors",
+                filter === tab.id
+                  ? "bg-primary-cta text-white border-primary-cta"
+                  : "bg-canvas text-ink-secondary border-line hover:border-primary"
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="max-w-4xl mx-auto px-0 sm:px-6 py-0 sm:py-6 space-y-3 sm:space-y-6">
+        {isNewOrder && (
+          <div className="bg-primary-tint border-y sm:border border-primary/25 sm:rounded-2xl px-4 py-3 text-xs font-bold text-primary">
+            ✓ Booking confirmed! Pay ₹ cash directly after work completion &amp; End OTP verification.
+          </div>
+        )}
+        {filteredOrders.length === 0 ? (
+          <div className="bg-white border-y sm:border border-fk-border rounded-none sm:rounded-2xl p-8 text-center">
+            <p className="text-sm font-bold text-text-secondary">
+              No {filter} bookings found.
+            </p>
+          </div>
+        ) : (
+          filteredOrders.map((order) => (
+            <OrderDetails
+              key={order.id}
+              booking={order}
+              onOpenSos={() => setSosBooking(order)}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Emergency SOS & Help Modal */}
+      {sosBooking && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white border border-fk-border rounded-t-2xl sm:rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-scale-up">
+            <div className="bg-rose-600 text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <SosIcon />
+                <div>
+                  <h2 className="text-base font-black text-white">Emergency &amp; Booking Help</h2>
+                  <p className="text-[11px] text-rose-100">Booking ID: {sosBooking.id}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSosBooking(null)}
+                aria-label="Close help modal"
+                className="p-1 rounded-lg hover:bg-white/15"
+              >
+                <CloseIcon fontSize="small" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3">
+              <a
+                href="tel:+919198065478"
+                className="w-full flex items-center justify-center gap-2 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black transition-colors"
+              >
+                <PhoneIcon fontSize="small" /> Call Priority Helpline (+91 91980 65478)
+              </a>
+              <a
+                href={`mailto:rayaraservices@gmail.com?subject=${encodeURIComponent(
+                  `Support for Booking ${sosBooking.id}`
+                )}`}
+                className="w-full flex items-center justify-center gap-2 py-2.5 bg-fk-blue-light text-fk-blue hover:bg-fk-blue hover:text-white rounded-xl text-xs font-black transition-colors"
+              >
+                <EmailIcon fontSize="small" /> Email Support (rayaraservices@gmail.com)
+              </a>
+              <button
+                type="button"
+                onClick={() => handleCopyBookingId(sosBooking.id)}
+                className="w-full flex items-center justify-center gap-2 py-2.5 bg-fk-canvas border border-fk-border text-text-primary rounded-xl text-xs font-bold hover:border-fk-blue"
+              >
+                <ContentCopyIcon style={{ fontSize: 15 }} />
+                <span>{copiedId ? "Booking ID Copied" : "Copy Booking ID"}</span>
+              </button>
+              <Link
+                href="/safety"
+                onClick={() => setSosBooking(null)}
+                className="w-full flex items-center justify-center gap-1.5 pt-1 text-xs font-bold text-text-muted hover:text-fk-blue"
+              >
+                <ShieldIcon style={{ fontSize: 14 }} /> View Homies Safety Standards
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrderDetails({
+  booking,
+  onOpenSos,
+}: {
+  booking: Order;
+  onOpenSos: () => void;
+}) {
+  const currentStatus = booking.status;
+  const statusVariantMap: Record<
+    BookingStatus,
+    "info" | "purple" | "warning" | "success" | "default" | "muted"
+  > = {
+    BOOKING_CONFIRMED: "info",
     TECHNICIAN_ASSIGNED: "purple",
-    ON_THE_WAY:          "warning",
-    JOB_STARTED:         "success",
-    JOB_COMPLETED:       "success",
-    PAYMENT_SETTLED:     "muted",
+    ON_THE_WAY: "warning",
+    JOB_STARTED: "success",
+    JOB_COMPLETED: "success",
+    PAYMENT_SETTLED: "muted",
   };
 
   const customerAddress = `${booking.address.line1}, ${booking.address.city} - ${booking.address.pincode}`;
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(customerAddress)}`;
+  const pin = addressPin(booking.address);
 
   return (
-    <div className="min-h-screen bg-brand-bg">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-extrabold text-text-primary">My Booking</h1>
-            <p className="text-sm text-text-muted">{booking.id}</p>
+    <section className="bg-white border-y sm:border border-fk-border rounded-none sm:rounded-2xl p-4 sm:p-6 sm:shadow-card space-y-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-fk-border">
+        <div>
+          <h2 className="text-base sm:text-lg font-black text-text-primary">
+            {booking.serviceName}
+          </h2>
+          <p className="text-xs text-text-muted font-medium">Booking ID: {booking.id}</p>
+        </div>
+        <Badge variant={statusVariantMap[currentStatus]} size="md" dot>
+          {currentStatus.replace(/_/g, " ")}
+        </Badge>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4 sm:gap-6">
+        {/* Left — Status + OTP + Actions */}
+        <div className="md:col-span-3 min-w-0 space-y-3.5">
+          <div className="bg-fk-canvas/70 border border-fk-border rounded-xl p-4">
+            <h3 className="text-xs font-black uppercase tracking-wider text-text-muted mb-4">
+              Order Status
+            </h3>
+            <StatusStepper
+              currentStatus={currentStatus}
+              timestamps={{ BOOKING_CONFIRMED: booking.createdAt }}
+            />
           </div>
-          <Badge variant={statusVariantMap[currentStatus]} size="md" dot>
-            {currentStatus.replace(/_/g, " ")}
-          </Badge>
+
+          {currentStatus === "ON_THE_WAY" && booking.startOtp && (
+            <p className="rounded-xl bg-fk-blue-light border border-fk-blue/30 text-text-primary text-xs sm:text-sm p-3.5 font-medium">
+              Share the start code only when your technician arrives:{" "}
+              <strong className="text-fk-blue font-black">{booking.startOtp}</strong>
+            </p>
+          )}
+          {currentStatus === "JOB_STARTED" && booking.endOtp && (
+            <p className="rounded-xl bg-fk-green-light border border-fk-green/30 text-text-primary text-xs sm:text-sm p-3.5 font-medium">
+              Share the completion code only after the work is done:{" "}
+              <strong className="text-fk-green font-black">{booking.endOtp}</strong>
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenSos}
+            className="w-full flex items-center justify-center gap-2 py-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-black hover:bg-rose-600 hover:text-white transition-all"
+          >
+            <SosIcon fontSize="small" />
+            <span>Emergency SOS &amp; Support</span>
+          </button>
         </div>
 
-        <div className="grid md:grid-cols-5 gap-6">
-          {/* Left — Status + Actions */}
-          <div className="md:col-span-3 space-y-4">
-            {/* Status Stepper */}
-            <div className="bg-white border border-brand-border rounded-2xl p-6">
-              <h2 className="text-sm font-bold text-text-primary mb-5">Order Status</h2>
-              <StatusStepper
-                currentStatus={currentStatus}
-                timestamps={booking.timestamps as Partial<Record<BookingStatus, string>>}
-              />
+        {/* Right — Booking Details */}
+        <div className="md:col-span-2 min-w-0 space-y-3">
+          <div className="bg-fk-canvas/70 border border-fk-border rounded-xl p-4 space-y-2">
+            <h3 className="text-[11px] font-black text-text-muted uppercase tracking-wider">
+              Service Slot &amp; Address
+            </h3>
+            <div className="flex items-center gap-1.5 text-xs text-text-secondary font-medium">
+              <CalendarTodayIcon className="text-fk-blue flex-shrink-0" style={{ fontSize: 13 }} />
+              <span>
+                {Number.isNaN(Date.parse(booking.scheduledAt))
+                  ? booking.scheduledAt
+                  : format(new Date(booking.scheduledAt), "EEE, d MMM · h:mm a")}
+              </span>
             </div>
-
-            {/* Action Cards */}
-            {currentStatus === "TECHNICIAN_ASSIGNED" && (
-              <div className="bg-white border border-brand-border rounded-2xl p-5 animate-fade-in">
-                <p className="text-sm text-text-secondary mb-3">
-                  When your technician arrives, share the <strong className="text-text-primary">Start OTP</strong> to begin the job.
-                </p>
-                <Button variant="secondary" onClick={() => setOtpModal("start")}>
-                  Enter Job Start OTP
-                </Button>
-              </div>
+            <div className="flex items-start gap-1.5 text-xs text-text-secondary">
+              <LocationOnIcon className="text-fk-coral flex-shrink-0 mt-0.5" style={{ fontSize: 14 }} />
+              <span>{customerAddress}</span>
+            </div>
+            {pin && (
+              <a
+                href={osmLink(pin)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pt-1 inline-flex items-center gap-1 text-xs font-extrabold text-fk-blue hover:underline"
+              >
+                View pin on OpenStreetMap <OpenInNewIcon style={{ fontSize: 14 }} />
+              </a>
             )}
-            {currentStatus === "JOB_STARTED" && (
-              <div className="bg-white border border-brand-border rounded-2xl p-5 animate-fade-in">
-                <p className="text-sm text-text-secondary mb-3">
-                  Job is in progress. Once complete, verify with the <strong className="text-text-primary">Completion OTP</strong>.
-                </p>
-                <Button variant="success" onClick={() => setOtpModal("end")}>
-                  Enter Job Completion OTP
-                </Button>
-              </div>
-            )}
-            {currentStatus === "JOB_COMPLETED" && (
-              <div className="bg-accent-emerald-light border border-accent-emerald/20 rounded-2xl p-5 animate-fade-in">
-                <p className="text-sm text-accent-emerald font-bold mb-1">Job Completed!</p>
-                <p className="text-sm text-text-secondary">Rate your experience to help other customers.</p>
-                <Button variant="success" className="mt-3">Rate & Review</Button>
-              </div>
-            )}
-
-            {/* SOS Button */}
-            <button className="w-full flex items-center justify-center gap-2 py-3 bg-accent-red-light border border-accent-red/20 text-accent-red rounded-2xl text-sm font-bold hover:bg-accent-red hover:text-white transition-all">
-              <SosIcon />
-              Emergency SOS
-            </button>
           </div>
 
-          {/* Right — Booking Details */}
-          <div className="md:col-span-2 space-y-4">
-            {/* Service Info */}
-            <div className="bg-white border border-brand-border rounded-2xl p-5">
-              <h3 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-3">Service</h3>
-              <p className="font-bold text-text-primary">{booking.serviceName}</p>
-              <div className="flex items-center gap-1.5 mt-1">
-                <CalendarTodayIcon className="text-text-muted" style={{ fontSize: 13 }} />
-                <span className="text-xs text-text-secondary">
-                  {format(new Date(booking.scheduledAt), "EEE, d MMM · h:mm a")}
-                </span>
+          {booking.workerName && (
+            <div className="bg-fk-canvas/70 border border-fk-border rounded-xl p-4">
+              <h3 className="text-[11px] font-black text-text-muted uppercase tracking-wider mb-2.5">
+                Assigned Technician
+              </h3>
+              <div className="flex items-center gap-3 mb-2.5">
+                <div className="w-10 h-10 bg-fk-blue-light text-fk-blue rounded-full flex items-center justify-center">
+                  <PersonIcon fontSize="small" />
+                </div>
+                <p className="font-extrabold text-text-primary text-sm">{booking.workerName}</p>
               </div>
-              <div className="flex items-center gap-1.5 mt-1">
-                <LocationOnIcon className="text-text-muted" style={{ fontSize: 13 }} />
-                <span className="text-xs text-text-secondary line-clamp-1">{customerAddress}</span>
-              </div>
+              {booking.workerPhone && (
+                <a
+                  href={`tel:${booking.workerPhone}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-fk-blue text-white rounded-lg text-xs font-black hover:bg-fk-blue-dark transition-colors"
+                >
+                  <PhoneIcon style={{ fontSize: 14 }} /> Call Technician
+                </a>
+              )}
             </div>
+          )}
 
-            {/* Technician Card */}
-            {booking.worker && (
-              <div className="bg-white border border-brand-border rounded-2xl p-5">
-                <h3 className="text-xs font-bold text-text-muted uppercase tracking-wider mb-3">Technician</h3>
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center">
-                    <PersonIcon className="text-text-muted" />
-                  </div>
-                  <div>
-                    <p className="font-bold text-text-primary text-sm">{booking.worker.name}</p>
-                    <div className="flex items-center gap-1">
-                      <StarIcon className="text-accent-amber" style={{ fontSize: 12 }} />
-                      <span className="text-xs font-bold text-text-primary">{booking.worker.rating}</span>
-                      <span className="text-xs text-text-muted">· {booking.worker.jobs.toLocaleString()} jobs</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <a href={`tel:+91${booking.worker.phone}`} className="flex-1">
-                    <Button variant="outline" size="sm" fullWidth leftIcon={<PhoneIcon style={{ fontSize: 16 }} />}>
-                      Call
-                    </Button>
-                  </a>
-                  <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="flex-1">
-                    <Button variant="ghost" size="sm" fullWidth leftIcon={<OpenInNewIcon style={{ fontSize: 16 }} />}>
-                      Navigate
-                    </Button>
-                  </a>
-                </div>
-              </div>
-            )}
-
-            {/* Amount */}
-            <div className="bg-white border border-brand-border rounded-2xl p-5">
-              <div className="flex justify-between text-sm">
-                <span className="text-text-secondary">Amount</span>
-                <span className="font-extrabold text-text-primary">₹{booking.totalAmount}</span>
-              </div>
-              <p className="text-[11px] text-text-muted mt-1">Payable after job completion</p>
+          <div className="bg-fk-canvas/70 border border-fk-border rounded-xl p-4">
+            <div className="flex justify-between items-center text-sm">
+              <span className="text-text-secondary font-semibold">Total Payable</span>
+              <span className="font-black text-text-primary">
+                ₹{booking.totalAmount.toLocaleString("en-IN")}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 mt-1.5">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-primary-tint text-primary border border-primary/25">
+                {booking.paymentMethod && booking.paymentMethod !== "CASH"
+                  ? booking.paymentMethod
+                  : "Cash After Service"}
+              </span>
+              <span className="text-[11px] text-fk-green font-semibold">
+                {booking.paymentStatus === "PAID"
+                  ? "Payment Received"
+                  : "Pay after work & completion OTP"}
+              </span>
             </div>
           </div>
         </div>
       </div>
-
-      {/* OTP Modals */}
-      <OTPGate
-        isOpen={otpModal === "start"}
-        onClose={() => setOtpModal(null)}
-        type="start"
-        correctOtp={booking.startOtp}
-        onSuccess={handleOtpSuccess}
-      />
-      <OTPGate
-        isOpen={otpModal === "end"}
-        onClose={() => setOtpModal(null)}
-        type="end"
-        correctOtp={booking.endOtp}
-        onSuccess={handleOtpSuccess}
-      />
-    </div>
+    </section>
   );
 }

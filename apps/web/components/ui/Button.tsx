@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "success" | "outline";
+type Variant = "primary" | "secondary" | "amber" | "ghost" | "danger" | "success" | "outline";
 type Size = "xs" | "sm" | "md" | "lg" | "xl";
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -19,17 +19,19 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<Variant, string> = {
   primary:
-    "bg-brand-black text-white hover:bg-slate-800 active:scale-[0.98] shadow-sm",
+    "bg-primary-cta text-white hover:bg-primary-deep active:scale-[0.98] shadow-sm",
   secondary:
-    "bg-accent-indigo text-white hover:bg-indigo-700 active:scale-[0.98] shadow-sm",
+    "bg-primary-cta text-white hover:bg-primary-deep active:scale-[0.98] shadow-sm",
+  amber:
+    "bg-[#F4B544] text-[#172B3A] hover:bg-[#D99B26] active:scale-[0.98] shadow-sm",
   ghost:
-    "bg-transparent text-text-primary hover:bg-gray-100 active:bg-gray-200",
+    "bg-transparent text-ink hover:bg-elevated",
   danger:
-    "bg-accent-red text-white hover:bg-red-700 active:scale-[0.98]",
+    "bg-accent-red text-white hover:opacity-90 active:scale-[0.98]",
   success:
-    "bg-accent-emerald text-white hover:bg-emerald-700 active:scale-[0.98]",
+    "bg-fk-green text-white hover:opacity-90 active:scale-[0.98]",
   outline:
-    "border-2 border-brand-border text-text-primary hover:border-brand-black hover:bg-gray-50 active:scale-[0.98] bg-white",
+    "border border-line text-primary hover:border-primary hover:bg-primary-tint active:scale-[0.98] bg-surface",
 };
 
 const sizeClasses: Record<Size, string> = {
@@ -80,7 +82,15 @@ export const Button: React.FC<ButtonProps> = ({
 
   if (href && !disabled && !loading) {
     return (
-      <Link href={href} className={combinedClasses} onClick={props.onClick as any}>
+      <Link
+        href={href}
+        className={combinedClasses}
+        onClick={
+          props.onClick
+            ? (props.onClick as unknown as React.MouseEventHandler<HTMLAnchorElement>)
+            : undefined
+        }
+      >
         {innerContent}
       </Link>
     );

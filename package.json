@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
+    "render:build": "npm --workspace=web run build",
+    "start": "npm --workspace=web run start",
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "dev:web": "turbo run dev --filter=web"

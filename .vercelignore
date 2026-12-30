@@ -1,0 +1,14 @@
+node_modules
+.git
+.turbo
+.vercel
+**/.next
+apps/customer-android
+apps/web/tests
+.agents
+.vscode
+*.pdf
+fix_imports.ps1
+.env
+.env.local
+.env.*.local

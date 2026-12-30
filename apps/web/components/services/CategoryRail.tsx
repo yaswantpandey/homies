@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
-import { CATEGORIES } from "@/lib/constants";
+import { useLiveCatalog } from "@/lib/use-catalog";
 import ElectricalServicesIcon from "@mui/icons-material/ElectricalServices";
 import PlumbingIcon from "@mui/icons-material/Plumbing";
 import CleaningServicesIcon from "@mui/icons-material/CleaningServices";
@@ -11,6 +11,7 @@ import AcUnitIcon from "@mui/icons-material/AcUnit";
 import HandymanIcon from "@mui/icons-material/Handyman";
 import FormatPaintIcon from "@mui/icons-material/FormatPaint";
 import BugReportIcon from "@mui/icons-material/BugReport";
+import AppsIcon from "@mui/icons-material/Apps";
 import type { ServiceCategory } from "@/lib/types";
 
 const ICON_MAP: Record<ServiceCategory | "pest-control", React.ReactNode> = {
@@ -27,36 +28,46 @@ interface CategoryRailProps {
   activeCategoryId: string;
   activeSubcategory: string;
   onSubcategoryClick: (sub: string) => void;
+  subcategories?: string[];
+  subcategoryCounts?: Record<string, number>;
 }
 
-export function CategoryRail({ activeCategoryId, activeSubcategory, onSubcategoryClick }: CategoryRailProps) {
-  const activeCategory = CATEGORIES.find((c) => c.id === activeCategoryId);
+export function CategoryRail({
+  activeCategoryId,
+  activeSubcategory,
+  onSubcategoryClick,
+  subcategories,
+  subcategoryCounts,
+}: CategoryRailProps) {
+  const { categories } = useLiveCatalog();
+  const activeCategory = categories.find((c) => c.id === activeCategoryId);
+  const displayedSubcategories = subcategories ?? activeCategory?.subcategories ?? [];
 
   return (
-    <div className="w-60 flex-shrink-0 bg-white border-2 border-slate-200 rounded-2xl p-4 shadow-sm space-y-5">
+    <div className="w-60 flex-shrink-0 bg-surface border border-line rounded-2xl p-4 shadow-card space-y-5">
       {/* All Categories */}
       <div>
-        <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider px-2 mb-2">Categories</p>
+        <p className="text-[11px] font-bold text-ink-secondary uppercase tracking-wider px-2 mb-2">Categories</p>
         <nav className="space-y-1">
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const isActive = cat.id === activeCategoryId;
             return (
               <Link
                 key={cat.id}
                 href={`/services/${cat.id}`}
                 className={clsx(
-                  "flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-extrabold transition-all duration-150 border",
+                  "flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 border",
                   isActive
-                    ? "bg-slate-900 text-white border-slate-900 shadow-md"
-                    : "border-transparent text-slate-700 hover:text-slate-900 hover:bg-slate-100 hover:border-slate-200"
+                    ? "bg-primary-cta text-white border-primary-cta shadow-xs"
+                    : "border-transparent text-ink-secondary hover:text-primary hover:bg-primary-tint/50"
                 )}
               >
-                <span style={{ color: isActive ? "#FFF" : cat.color }}>
-                  {ICON_MAP[cat.id as ServiceCategory]}
+                <span className={isActive ? "text-white" : "text-primary"}>
+                  {ICON_MAP[cat.id as ServiceCategory] ?? <AppsIcon fontSize="small" />}
                 </span>
                 <span className="flex-1 truncate">{cat.label}</span>
                 {isActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#F4B544]" />
                 )}
               </Link>
             );
@@ -65,26 +76,33 @@ export function CategoryRail({ activeCategoryId, activeSubcategory, onSubcategor
       </div>
 
       {/* Subcategories for Active Category */}
-      {activeCategory && (
-        <div className="border-t border-slate-100 pt-4">
-          <p className="text-[11px] font-black text-slate-500 uppercase tracking-wider px-2 mb-2">
+      {activeCategory && displayedSubcategories.length > 0 && (
+        <div className="border-t border-line pt-4">
+          <p className="text-[11px] font-bold text-ink-secondary uppercase tracking-wider px-2 mb-2">
             {activeCategory.label} Services
           </p>
           <nav className="space-y-1">
-            {activeCategory.subcategories.map((sub) => {
+            {displayedSubcategories.map((sub) => {
               const isActive = sub === activeSubcategory;
+              const count = subcategoryCounts?.[sub];
               return (
                 <button
                   key={sub}
+                  type="button"
                   onClick={() => onSubcategoryClick(sub)}
                   className={clsx(
-                    "w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 border",
+                    "w-full flex items-center justify-between gap-2 text-left px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 border",
                     isActive
-                      ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                      : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                      ? "bg-primary-tint text-primary border-primary/25"
+                      : "border-transparent text-ink-secondary hover:text-primary hover:bg-elevated"
                   )}
                 >
-                  {sub}
+                  <span className="truncate">{sub === "All" ? `All ${activeCategory.label}` : sub}</span>
+                  {typeof count === "number" && (
+                    <span className={clsx("text-[10px] font-bold", isActive ? "text-primary" : "text-ink-secondary")}>
+                      {count}
+                    </span>
+                  )}
                 </button>
               );
             })}

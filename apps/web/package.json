@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test:security": "node --test tests/security-regressions.cjs",
+    "test:admin": "node --test tests/admin-dashboard.cjs",
+    "test:readiness": "node --test tests/phase-readiness.cjs"
   },
   "dependencies": {
     "@emotion/react": "^11.11.4",
@@ -15,13 +18,13 @@
     "@google/genai": "^0.7.0",
     "@mui/icons-material": "^5.15.20",
     "@mui/material": "^5.15.20",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
-    "firebase": "^12.18.0",
-    "firebase-admin": "^14.3.0",
     "framer-motion": "^11.3.2",
     "motion": "^13.1.1",
-    "next": "14.2.5",
+    "next": "14.2.35",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^4.5.4"
@@ -31,6 +34,8 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "autoprefixer": "^10.4.19",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "14.2.35",
     "postcss": "^8.4.39",
     "tailwindcss": "^3.4.6",
     "typescript": "^5.4.5"

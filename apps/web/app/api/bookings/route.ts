@@ -1,106 +1,340 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminDb, verifyToken } from "@/lib/firebase-admin";
-import { backendStore } from "@/lib/backend-store";
+import { randomBytes, randomInt } from "node:crypto";
+import { authenticate } from "@/lib/api-auth";
+import { recordDeadLetter } from "@/lib/dead-letter";
+import { mapBookingRow } from "@/lib/mappers";
+import { SERVICES } from "@/lib/constants";
+import {
+  getClientIp,
+  isPlainObject,
+  isValidDocId,
+  mutationRateLimiter,
+  sanitizeString,
+} from "@/lib/security";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
+import { postalCode } from "@/public/osm/coverage";
+
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{16,128}$/;
 
 // GET /api/bookings — User's bookings (auth required)
 export async function GET(req: NextRequest) {
+  const auth = await authenticate(req);
+  if (auth.error) return auth.error;
+
   try {
-    const uid = await verifyToken(req.headers.get("authorization"));
-
-    const db = getAdminDb();
-    if (!db) {
-      const bookings = backendStore.getBookings();
-      return NextResponse.json({ success: true, count: bookings.length, bookings, source: "backendStore" });
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
     }
 
-    let query: FirebaseFirestore.Query = db.collection("bookings");
+    const { data, error } = await supabase
+      .from("bookings")
+      .select("*")
+      .eq("user_id", auth.principal.uid)
+      .order("created_at", { ascending: false })
+      .limit(20);
 
-    if (uid) {
-      query = query.where("userId", "==", uid).orderBy("createdAt", "desc");
-    } else {
-      query = query.where("userId", "==", "demo").orderBy("createdAt", "desc");
+    if (error) {
+      return NextResponse.json({ error: "Unable to read bookings" }, { status: 503 });
     }
 
-    const snapshot = await query.limit(20).get();
-    const bookings = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const bookings = (data ?? []).map((row) =>
+      mapBookingRow(row as Record<string, unknown>, { stripOtps: false })
+    );
 
-    return NextResponse.json({ success: true, count: bookings.length, bookings });
-  } catch (error: any) {
-    return NextResponse.json({ success: true, bookings: backendStore.getBookings(), source: "fallback" });
+    return NextResponse.json(
+      { success: true, count: bookings.length, bookings },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "Unable to read bookings" }, { status: 503 });
   }
 }
 
-// POST /api/bookings — Create a new booking
+// POST /api/bookings — Create a new booking with atomic idempotency & Prayagraj dispatch
 export async function POST(req: NextRequest) {
   try {
-    const uid = await verifyToken(req.headers.get("authorization"));
-    const body = await req.json();
-    const { serviceId, address, scheduledAt, notes } = body;
+    const clientIp = getClientIp(req.headers);
+    const rate = mutationRateLimiter.check(`booking:${clientIp}`);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Too many booking requests. Please wait a moment and retry." },
+        { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+      );
+    }
 
-    if (!serviceId || !address || !scheduledAt) {
+    const auth = await authenticate(req);
+    if (auth.error) return auth.error;
+    const uid = auth.principal.uid;
+
+    const body: unknown = await req.json().catch(() => null);
+    if (!isPlainObject(body)) {
+      return NextResponse.json({ error: "Invalid booking payload" }, { status: 400 });
+    }
+
+    const { serviceId, address: input, scheduledAt, notes, paymentMethod } = body;
+
+    if (!serviceId || !input || !scheduledAt) {
       return NextResponse.json(
         { success: false, error: "Missing required fields: serviceId, address, scheduledAt" },
         { status: 400 }
       );
     }
 
-    const db = getAdminDb();
-    if (!db) {
-      const booking = backendStore.createBooking({ serviceId, address, scheduledAt });
-      return NextResponse.json({ success: true, booking, source: "backendStore" }, { status: 201 });
+    if (!isValidDocId(serviceId)) {
+      return NextResponse.json({ success: false, error: "Invalid serviceId" }, { status: 400 });
     }
 
-    const serviceDoc = await db.collection("services").doc(serviceId).get();
-    if (!serviceDoc.exists) {
+    const cleanSchedule = sanitizeString(scheduledAt, 64);
+    if (!cleanSchedule || /[<>]/.test(cleanSchedule)) {
+      return NextResponse.json({ success: false, error: "Invalid scheduledAt value" }, { status: 400 });
+    }
+
+    if (notes !== undefined && typeof notes !== "string") {
+      return NextResponse.json({ success: false, error: "Notes must be text" }, { status: 400 });
+    }
+    const cleanNotes = sanitizeString(notes, 500) ?? "";
+
+    // Cash After Service is currently active; disallow forged/unknown payment methods until gateway integration.
+    const normalizedPaymentMethod = "CASH" as const;
+    if (paymentMethod !== undefined) {
+      if (typeof paymentMethod !== "string" || paymentMethod.trim().toUpperCase() !== "CASH") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Cash After Service is active until online payment gateway is enabled.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const rawIdempotencyKey = req.headers.get("idempotency-key")?.trim();
+    if (rawIdempotencyKey && !IDEMPOTENCY_KEY_RE.test(rawIdempotencyKey)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid Idempotency-Key header" },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    }
+
+    const { data: settingsRow } = await supabase
+      .from("platform_settings")
+      .select("maintenance_mode, auto_assign")
+      .eq("id", "platform")
+      .maybeSingle();
+
+    const settings = settingsRow as Record<string, unknown> | null;
+    if (settings?.maintenance_mode === true) {
+      return NextResponse.json({ error: "Bookings are paused for maintenance." }, { status: 503 });
+    }
+
+    if (!isPlainObject(input)) {
+      return NextResponse.json(
+        { error: "Check your address and choose a pin inside a supported PIN code." },
+        { status: 422 }
+      );
+    }
+
+    const lat = input.latitude;
+    const lng = input.longitude;
+    const line1 = sanitizeString(input.line1, 200);
+    const line2 = sanitizeString(input.line2, 200) ?? "";
+    const pincode =
+      typeof lat === "number" && typeof lng === "number" ? postalCode(lat, lng) : null;
+
+    if (
+      !pincode ||
+      pincode !== input.pincode ||
+      input.city !== "Prayagraj" ||
+      input.state !== "Uttar Pradesh" ||
+      !line1
+    ) {
+      return NextResponse.json(
+        { error: "Check your address and choose a pin inside a supported PIN code." },
+        { status: 422 }
+      );
+    }
+
+    const address = {
+      id: "service",
+      label: "Home",
+      line1,
+      line2,
+      city: "Prayagraj",
+      state: "Uttar Pradesh",
+      pincode,
+      latitude: lat,
+      longitude: lng,
+    };
+
+    const { data: serviceRow } = await supabase
+      .from("services")
+      .select("*")
+      .eq("id", serviceId)
+      .maybeSingle();
+
+    let service = serviceRow as Record<string, unknown> | null;
+    if (!service) {
+      const builtIn = SERVICES.find((s) => s.id === serviceId);
+      if (builtIn) {
+        service = {
+          name: builtIn.name,
+          category: builtIn.category,
+          image_url: builtIn.imageUrl ?? null,
+          base_price: builtIn.basePrice,
+          discounted_price: builtIn.discountedPrice ?? null,
+          is_active: true,
+        };
+      }
+    }
+    if (!service || service.is_active === false) {
       return NextResponse.json({ success: false, error: "Service not found" }, { status: 404 });
     }
-    const service = serviceDoc.data() as any;
 
-    const workersSnap = await db
-      .collection("workers")
-      .where("kycStatus", "==", "VERIFIED")
-      .where("isAvailable", "==", true)
-      .where("skills", "array-contains", service.category)
-      .limit(1)
-      .get();
+    const serviceName = typeof service.name === "string" ? service.name : "Home Service";
+    const serviceCategory =
+      typeof service.category === "string" ? service.category : "electrical";
+    const serviceImage =
+      typeof (service.image_url ?? service.imageUrl) === "string"
+        ? String(service.image_url ?? service.imageUrl)
+        : null;
+    const rawDiscounted = service.discounted_price ?? service.discountedPrice;
+    const discountedPrice =
+      typeof rawDiscounted === "number" && Number.isFinite(rawDiscounted)
+        ? rawDiscounted
+        : undefined;
+    const rawBase = service.base_price ?? service.basePrice;
+    const basePrice =
+      typeof rawBase === "number" && Number.isFinite(rawBase) ? rawBase : 0;
+
+    const bookingId = `bk_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
 
     let workerName = "Being Assigned";
     let workerPhone = "";
-    let workerId = null;
-    if (!workersSnap.empty) {
-      const worker = workersSnap.docs[0].data();
-      workerName = worker.name;
-      workerPhone = worker.phone;
-      workerId = workersSnap.docs[0].id;
+    let workerId: string | null = null;
+
+    if (settings?.auto_assign !== false) {
+      const { data: workersData, error: workersErr } = await supabase
+        .from("workers")
+        .select("*")
+        .eq("kyc_status", "VERIFIED")
+        .eq("is_available", true)
+        .limit(50);
+
+      if (workersErr) {
+        await recordDeadLetter(supabase, {
+          topic: "booking.auto_assign",
+          correlationId: bookingId,
+          payloadSummary: { serviceId, serviceCategory },
+          error: workersErr,
+        });
+      } else if (Array.isArray(workersData) && workersData.length > 0) {
+        const lowerCat = serviceCategory.toLowerCase();
+        const matching = workersData.filter((raw) => {
+          const w = raw as Record<string, unknown>;
+          if ((w.is_available ?? w.isAvailable) !== true) return false;
+          const skills = Array.isArray(w.skills) ? w.skills : [];
+          const cats = Array.isArray(w.categories) ? w.categories : [];
+          const primary = String(w.primary_category ?? w.primaryCategory ?? "").toLowerCase();
+          return (
+            primary === lowerCat ||
+            cats.some((c) => String(c).toLowerCase() === lowerCat) ||
+            skills.some((s) => String(s).toLowerCase() === lowerCat)
+          );
+        });
+
+        if (matching.length > 0) {
+          matching.sort((aRaw, bRaw) => {
+            const wa = aRaw as Record<string, unknown>;
+            const wb = bRaw as Record<string, unknown>;
+            const aPins = Array.isArray(wa.service_pincodes ?? wa.servicePincodes)
+              ? ((wa.service_pincodes ?? wa.servicePincodes) as unknown[])
+              : [];
+            const bPins = Array.isArray(wb.service_pincodes ?? wb.servicePincodes)
+              ? ((wb.service_pincodes ?? wb.servicePincodes) as unknown[])
+              : [];
+            const aPinMatch = aPins.includes(pincode) ? 0 : 1;
+            const bPinMatch = bPins.includes(pincode) ? 0 : 1;
+            if (aPinMatch !== bPinMatch) return aPinMatch - bPinMatch;
+            return Number(wa.jobs || 0) - Number(wb.jobs || 0);
+          });
+          const chosen = matching[0] as Record<string, unknown>;
+          workerId = String(chosen.id);
+          workerName = typeof chosen.name === "string" ? chosen.name : "Assigned Partner";
+          workerPhone = typeof chosen.phone === "string" ? chosen.phone : "";
+        }
+      }
     }
 
-    const bookingId = `bkg-${Date.now()}`;
-    const booking = {
-      id: bookingId,
-      userId: uid ?? "demo",
-      serviceId,
-      serviceName: service.name,
-      serviceCategory: service.category,
-      serviceImage: service.image ?? null,
-      status: workerId ? "TECHNICIAN_ASSIGNED" : "BOOKING_CONFIRMED",
-      workerName,
-      workerPhone,
-      workerId,
-      address,
-      scheduledAt,
-      notes: notes ?? "",
-      totalAmount: service.discountedPrice ?? service.basePrice,
-      startOtp: Math.floor(1000 + Math.random() * 9000).toString(),
-      endOtp: Math.floor(1000 + Math.random() * 9000).toString(),
-      createdAt: new Date().toISOString(),
-    };
+    const nowIso = new Date().toISOString();
+    const scopedIdempotency = rawIdempotencyKey ? `${uid}_${rawIdempotencyKey}` : "";
 
-    await db.collection("bookings").doc(bookingId).set(booking);
+    const { data: rpcResult, error: rpcError } = await supabase.rpc("create_booking_atomic", {
+      p_booking_id: bookingId,
+      p_idempotency_key: scopedIdempotency,
+      p_user_id: uid,
+      p_service_id: serviceId,
+      p_service_name: serviceName,
+      p_service_category: serviceCategory,
+      p_service_image: serviceImage,
+      p_worker_id: workerId,
+      p_worker_name: workerName,
+      p_worker_phone: workerPhone,
+      p_customer_name: null,
+      p_customer_phone: null,
+      p_address: address,
+      p_coverage_checked_at: nowIso,
+      p_scheduled_at: cleanSchedule,
+      p_notes: cleanNotes,
+      p_payment_method: normalizedPaymentMethod,
+      p_payment_status: "PAY_ON_COMPLETION",
+      p_total_amount: Math.max(0, Math.round(discountedPrice ?? basePrice)),
+      p_start_otp: randomInt(1000, 10000).toString(),
+      p_end_otp: randomInt(1000, 10000).toString(),
+    });
 
-    return NextResponse.json({ success: true, booking }, { status: 201 });
-  } catch (error: any) {
+    if (rpcError || !rpcResult || typeof rpcResult !== "object") {
+      return NextResponse.json(
+        { success: false, error: "Failed to create booking" },
+        { status: 500 }
+      );
+    }
+
+    const resultObj = rpcResult as Record<string, unknown>;
+    if (resultObj.ok !== true || !resultObj.booking || typeof resultObj.booking !== "object") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: typeof resultObj.error === "string" ? resultObj.error : "Failed to create booking",
+        },
+        { status: typeof resultObj.status === "number" ? resultObj.status : 500 }
+      );
+    }
+
+    const booking = mapBookingRow(resultObj.booking as Record<string, unknown>, {
+      stripOtps: false,
+    });
+    const isReplay = resultObj.idempotent === true;
+
     return NextResponse.json(
-      { success: false, error: error.message || "Failed to create booking" },
+      {
+        success: true,
+        booking,
+        ...(isReplay ? { idempotentReplay: true } : {}),
+      },
+      {
+        status: isReplay ? 200 : 201,
+        headers: { "Cache-Control": "private, no-store" },
+      }
+    );
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Failed to create booking" },
       { status: 500 }
     );
   }

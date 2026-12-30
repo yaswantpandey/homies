@@ -51,7 +51,7 @@ export default function RefundPage() {
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-text-primary">4. How to Request a Refund</h2>
             <p>
-              Go to <a href="/orders" className="text-brand-black font-bold underline">My Orders</a> select the relevant booking ID, and click &quot;Raise Dispute / Request Refund&quot;. Alternatively, email <a href="mailto:support@homiesapp.in" className="text-brand-black font-bold underline">support@homiesapp.in</a> with your Order ID.
+              Go to <a href="/orders" className="text-brand-black font-bold underline">My Orders</a> select the relevant booking ID, and click &quot;Raise Dispute / Request Refund&quot;. Alternatively, email <a href="mailto:rayaraservices@gmail.com" className="text-brand-black font-bold underline">rayaraservices@gmail.com</a> with your Order ID.
             </p>
           </section>
         </div>

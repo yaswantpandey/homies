@@ -1,31 +1,231 @@
+import { authenticate } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminDb } from "@/lib/firebase-admin";
-import { backendStore } from "@/lib/backend-store";
+import { mapBookingRow } from "@/lib/mappers";
+import {
+  isPlainObject,
+  isValidDocId,
+  sanitizeString,
+} from "@/lib/security";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
-// GET /api/admin/bookings?status=&search=&limit=50
+const VALID_STATUSES = new Set([
+  "ALL",
+  "BOOKING_CONFIRMED",
+  "TECHNICIAN_ASSIGNED",
+  "ON_THE_WAY",
+  "JOB_STARTED",
+  "JOB_COMPLETED",
+  "PAYMENT_SETTLED",
+  "DISPUTE",
+]);
+
+const VALID_BOOKING_STATES = new Set([
+  "BOOKING_CONFIRMED",
+  "TECHNICIAN_ASSIGNED",
+  "ON_THE_WAY",
+  "JOB_STARTED",
+  "JOB_COMPLETED",
+  "PAYMENT_SETTLED",
+  "DISPUTE",
+]);
+
+// GET /api/admin/bookings?status=&limit=50
 export async function GET(req: NextRequest) {
+  const auth = await authenticate(req, true);
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
-    const limitN = parseInt(searchParams.get("limit") ?? "50");
-
-    const db = getAdminDb();
-    if (!db) {
-      const bookings = backendStore.getBookings();
-      return NextResponse.json({ success: true, count: bookings.length, bookings, source: "backendStore" });
+    if (status && !VALID_STATUSES.has(status)) {
+      return NextResponse.json({ error: "Invalid booking status filter" }, { status: 400 });
     }
 
-    let query: FirebaseFirestore.Query = db.collection("bookings").orderBy("createdAt", "desc");
+    const limitN = Number(searchParams.get("limit") ?? "50");
+    if (!Number.isInteger(limitN) || limitN < 1 || limitN > 100) {
+      return NextResponse.json(
+        { error: "Limit must be an integer from 1 to 100" },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    }
+
+    const cursor = searchParams.get("cursor")?.trim();
+    if (cursor && !isValidDocId(cursor)) {
+      return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+    }
+
+    let query = supabase
+      .from("bookings")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(limitN);
 
     if (status && status !== "ALL") {
-      query = query.where("status", "==", status);
+      query = query.eq("status", status);
     }
 
-    const snapshot = await query.limit(limitN).get();
-    const bookings = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    if (cursor) {
+      const { data: cursorRow } = await supabase
+        .from("bookings")
+        .select("created_at")
+        .eq("id", cursor)
+        .maybeSingle();
+      const cursorCreated = (cursorRow as Record<string, unknown> | null)?.created_at;
+      if (typeof cursorCreated === "string" && cursorCreated) {
+        query = query.lt("created_at", cursorCreated);
+      }
+    }
 
-    return NextResponse.json({ success: true, count: bookings.length, bookings });
-  } catch (error: any) {
-    return NextResponse.json({ success: true, bookings: backendStore.getBookings(), source: "fallback" });
+    const { data, error } = await query;
+    if (error) {
+      return NextResponse.json({ error: "Unable to read bookings" }, { status: 503 });
+    }
+
+    const rows = (data ?? []) as Array<Record<string, unknown>>;
+    const bookings = rows.map((row) => mapBookingRow(row, { stripOtps: true }));
+    const nextCursor =
+      rows.length === limitN ? String(rows[rows.length - 1]?.id ?? "") || null : null;
+
+    return NextResponse.json(
+      { success: true, count: bookings.length, bookings, ...(nextCursor ? { nextCursor } : {}) },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "Unable to read bookings" }, { status: 503 });
+  }
+}
+
+// PATCH /api/admin/bookings — Admin booking management (status, technician assignment, pricing & notes)
+export async function PATCH(req: NextRequest) {
+  const auth = await authenticate(req, true);
+  if (auth.error) return auth.error;
+
+  const body: unknown = await req.json().catch(() => null);
+  if (!isPlainObject(body) || !isValidDocId(body.bookingId)) {
+    return NextResponse.json({ error: "Valid bookingId is required" }, { status: 400 });
+  }
+
+  const dbPatch: Record<string, unknown> = {};
+
+  if (body.status !== undefined) {
+    if (typeof body.status !== "string" || !VALID_BOOKING_STATES.has(body.status)) {
+      return NextResponse.json({ error: "Invalid booking status" }, { status: 400 });
+    }
+    dbPatch.status = body.status;
+  }
+
+  if (body.totalAmount !== undefined) {
+    if (
+      typeof body.totalAmount !== "number" ||
+      !Number.isFinite(body.totalAmount) ||
+      body.totalAmount < 0 ||
+      body.totalAmount > 1000000
+    ) {
+      return NextResponse.json({ error: "Total amount must be ₹0 to ₹10,00,000." }, { status: 400 });
+    }
+    dbPatch.total_amount = Math.round(body.totalAmount);
+  }
+
+  if (body.adminNote !== undefined) {
+    if (typeof body.adminNote !== "string") {
+      return NextResponse.json({ error: "Admin note must be text" }, { status: 400 });
+    }
+    dbPatch.admin_note = sanitizeString(body.adminNote, 500) ?? "";
+  }
+
+  let assignWorkerId: string | null = null;
+  if (body.workerId !== undefined) {
+    if (body.workerId === "") {
+      assignWorkerId = "";
+    } else if (isValidDocId(body.workerId)) {
+      assignWorkerId = body.workerId;
+    } else {
+      return NextResponse.json({ error: "Invalid workerId" }, { status: 400 });
+    }
+  }
+
+  if (Object.keys(dbPatch).length === 0 && assignWorkerId === null) {
+    return NextResponse.json({ error: "No booking updates supplied" }, { status: 400 });
+  }
+
+  try {
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+    }
+
+    const { data: existingRow } = await supabase
+      .from("bookings")
+      .select("*")
+      .eq("id", body.bookingId)
+      .maybeSingle();
+
+    if (!existingRow) {
+      return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+    }
+    const existing = existingRow as Record<string, unknown>;
+
+    if (assignWorkerId === "") {
+      dbPatch.worker_id = null;
+      dbPatch.worker_name = null;
+      dbPatch.worker_phone = null;
+      if (body.status === undefined && existing.status === "TECHNICIAN_ASSIGNED") {
+        dbPatch.status = "BOOKING_CONFIRMED";
+      }
+    } else if (assignWorkerId) {
+      const { data: workerRow } = await supabase
+        .from("workers")
+        .select("id, name, phone, kyc_status")
+        .eq("id", assignWorkerId)
+        .maybeSingle();
+      if (!workerRow) {
+        return NextResponse.json({ error: "Selected technician not found" }, { status: 404 });
+      }
+      const worker = workerRow as Record<string, unknown>;
+      if (worker.kyc_status !== "VERIFIED") {
+        return NextResponse.json(
+          { error: "Only VERIFIED technicians can be assigned to bookings." },
+          { status: 409 }
+        );
+      }
+      dbPatch.worker_id = assignWorkerId;
+      dbPatch.worker_name = String(worker.name || "Technician");
+      dbPatch.worker_phone = String(worker.phone || "");
+      if (body.status === undefined && existing.status === "BOOKING_CONFIRMED") {
+        dbPatch.status = "TECHNICIAN_ASSIGNED";
+      }
+    }
+
+    const finalPatch = {
+      ...dbPatch,
+      updated_by: auth.principal.uid,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: updatedRow, error } = await supabase
+      .from("bookings")
+      .update(finalPatch)
+      .eq("id", body.bookingId)
+      .select("*")
+      .single();
+
+    if (error || !updatedRow) {
+      return NextResponse.json({ error: "Unable to update booking" }, { status: 500 });
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        booking: mapBookingRow(updatedRow as Record<string, unknown>, { stripOtps: true }),
+      },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "Unable to update booking" }, { status: 500 });
   }
 }

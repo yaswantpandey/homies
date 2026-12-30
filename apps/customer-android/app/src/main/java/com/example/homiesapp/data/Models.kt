@@ -60,6 +60,8 @@ data class Address(
     val state: String,
     val pincode: String,
     val isDefault: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 data class User(

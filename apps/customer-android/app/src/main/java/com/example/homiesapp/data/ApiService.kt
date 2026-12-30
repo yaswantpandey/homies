@@ -1,75 +1,109 @@
 package com.example.homiesapp.data
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import com.example.homiesapp.BuildConfig
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 object ApiService {
-    // 10.0.2.2 points to host machine localhost in Android Emulator;
-    // For physical USB debugging, use your laptop's local IP or localhost proxy
-    var baseUrl = "http://10.0.2.2:3000/api"
+    private val baseUrl = if (BuildConfig.LOCAL_DEMO) "http://10.0.2.2:3001/api"
+        else BuildConfig.API_URL.trimEnd('/')
 
-    private suspend fun httpGet(endpoint: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val url = URL("$baseUrl$endpoint")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 3000
-                readTimeout = 3000
-                setRequestProperty("Accept", "application/json")
-            }
+    val configured = BuildConfig.LOCAL_DEMO || baseUrl.startsWith("https://")
+    private val dedupeMutex = Mutex()
+    private val inFlight = mutableMapOf<String, CompletableDeferred<String?>>()
 
-            if (conn.responseCode == 200) {
-                val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                val response = reader.readText()
-                reader.close()
-                response
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
+    private suspend fun request(
+        endpoint: String,
+        token: String? = null,
+        body: String? = null,
+        idempotencyKey: String? = null,
+    ): String? {
+        val requestKey = "${if (body == null) "GET" else "POST"}:$endpoint:${token?.hashCode() ?: 0}:${body?.hashCode() ?: 0}"
+        val (deferred, isLeader) = dedupeMutex.withLock {
+            val existing = inFlight[requestKey]
+            if (existing != null) existing to false
+            else CompletableDeferred<String?>().also { inFlight[requestKey] = it } to true
         }
-    }
+        if (!isLeader) return deferred.await()
 
-    private suspend fun httpPost(endpoint: String, jsonBody: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val url = URL("$baseUrl$endpoint")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 3000
-                readTimeout = 3000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Accept", "application/json")
-            }
+        return try {
+            val result = withContext(Dispatchers.IO) {
+                if (!configured) return@withContext null
+                val retryAllowed = body == null || idempotencyKey != null
+                val maxAttempts = if (retryAllowed) 3 else 1
+                var finalResponse: String? = null
 
-            conn.outputStream.use { os ->
-                os.write(jsonBody.toByteArray(Charsets.UTF_8))
+                for (attempt in 0 until maxAttempts) {
+                    val conn = URL("$baseUrl$endpoint").openConnection() as HttpURLConnection
+                    var shouldRetry = false
+                    try {
+                        val isPublicGet = body == null && token == null
+                        conn.connectTimeout = 10000
+                        conn.readTimeout = 30000
+                        conn.instanceFollowRedirects = false
+                        conn.useCaches = isPublicGet
+                        conn.setRequestProperty("Accept", "application/json")
+                        if (isPublicGet) {
+                            conn.setRequestProperty("Cache-Control", "max-age=120, max-stale=600")
+                        }
+                        if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+                        if (idempotencyKey != null) conn.setRequestProperty("Idempotency-Key", idempotencyKey)
+                        if (body != null) {
+                            conn.requestMethod = "POST"
+                            conn.doOutput = true
+                            conn.setRequestProperty("Content-Type", "application/json")
+                            val bytes = body.toByteArray(Charsets.UTF_8)
+                            conn.setFixedLengthStreamingMode(bytes.size)
+                            conn.outputStream.use { it.write(bytes) }
+                        }
+                        val code = conn.responseCode
+                        if (code in 200..299) {
+                            finalResponse = conn.inputStream.bufferedReader().use { it.readText() }
+                            break
+                        }
+                        if (code == 429 || code in 502..504) {
+                            shouldRetry = attempt + 1 < maxAttempts
+                        } else {
+                            break
+                        }
+                    } catch (_: IOException) {
+                        shouldRetry = attempt + 1 < maxAttempts
+                    } finally {
+                        conn.disconnect()
+                    }
+                    if (!shouldRetry) break
+                    delay(300L * (1L shl attempt))
+                }
+                finalResponse
             }
-
-            if (conn.responseCode in 200..299) {
-                val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                val response = reader.readText()
-                reader.close()
-                response
-            } else {
-                null
+            deferred.complete(result)
+            result
+        } catch (t: Throwable) {
+            if (t is CancellationException) {
+                deferred.cancel()
+                throw t
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+            deferred.complete(null)
             null
+        } finally {
+            dedupeMutex.withLock {
+                if (inFlight[requestKey] === deferred) inFlight.remove(requestKey)
+            }
         }
     }
 
     suspend fun fetchServices(): List<Service>? {
-        val raw = httpGet("/services") ?: return null
+        val raw = request("/services") ?: return null
         return try {
             val json = JSONObject(raw)
             if (!json.optBoolean("success")) return null
@@ -113,123 +147,64 @@ object ApiService {
         }
     }
 
-    suspend fun fetchBookings(): List<Booking>? {
-        val raw = httpGet("/bookings") ?: return null
-        return try {
-            val json = JSONObject(raw)
-            if (!json.optBoolean("success")) return null
-            val arr = json.getJSONArray("bookings")
-            val list = mutableListOf<Booking>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.getJSONObject(i)
-                val svcObj = obj.getJSONObject("service")
-                val addrObj = obj.getJSONObject("address")
-
-                val service = Service(
-                    id = svcObj.getString("id"),
-                    name = svcObj.getString("name"),
-                    categoryId = svcObj.getString("category"),
-                    subcategory = svcObj.optString("subcategory", ""),
-                    description = svcObj.optString("description", ""),
-                    basePrice = svcObj.getInt("basePrice"),
-                    discountedPrice = if (svcObj.has("discountedPrice") && !svcObj.isNull("discountedPrice")) svcObj.getInt("discountedPrice") else null,
-                    durationMinutes = svcObj.optInt("duration", 60),
-                    rating = svcObj.optDouble("rating", 4.8).toFloat(),
-                    reviewCount = svcObj.optInt("reviewCount", 1000),
-                    inclusions = emptyList(),
-                    exclusions = emptyList(),
-                    isMostBooked = svcObj.optBoolean("isMostBooked", false)
-                )
-
-                val address = Address(
-                    id = addrObj.optString("id", "a1"),
-                    label = addrObj.optString("label", "Home"),
-                    line1 = addrObj.optString("line1", ""),
-                    city = addrObj.optString("city", "Prayagraj"),
-                    state = addrObj.optString("state", "Uttar Pradesh"),
-                    pincode = addrObj.optString("pincode", "211001"),
-                    isDefault = addrObj.optBoolean("isDefault", true)
-                )
-
-                val statusStr = obj.optString("status", "BOOKING_CONFIRMED")
-                val statusEnum = try {
-                    BookingStatus.valueOf(statusStr)
-                } catch (e: Exception) {
-                    BookingStatus.BOOKING_CONFIRMED
-                }
-
-                list.add(
-                    Booking(
-                        id = obj.getString("id"),
-                        service = service,
-                        address = address,
-                        scheduledAt = obj.optString("scheduledAt", ""),
-                        status = statusEnum,
-                        workerName = if (obj.has("workerName") && !obj.isNull("workerName")) obj.getString("workerName") else null,
-                        workerPhone = if (obj.has("workerPhone") && !obj.isNull("workerPhone")) obj.getString("workerPhone") else null,
-                        totalAmount = obj.getInt("totalAmount"),
-                        createdAt = obj.optString("createdAt", "")
-                    )
-                )
-            }
-            list
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
+    suspend fun fetchBookings(token: String): List<Booking>? {
+        val raw = request("/bookings", token) ?: return null
+        return runCatching {
+            val entries = JSONObject(raw).getJSONArray("bookings")
+            List(entries.length()) { parseBooking(entries.getJSONObject(it)) }
+        }.getOrNull()
     }
 
-    suspend fun createBooking(serviceId: String, address: Address, scheduledAt: String): Booking? {
+    private fun parseBooking(obj: JSONObject): Booking {
+        val addr = obj.getJSONObject("address")
+        val id = obj.getString("serviceId")
+        val amount = obj.getInt("totalAmount")
+        val fallback = APP_SERVICES.find { it.id == id }
+        val service = Service(
+            id, obj.optString("serviceName", fallback?.name ?: "Service"),
+            obj.optString("serviceCategory", fallback?.categoryId.orEmpty()), "", "",
+            amount, null, 0, 0f, 0, emptyList(), emptyList()
+        )
+        return Booking(
+            id = obj.getString("id"),
+            service = service,
+            address = Address(
+                id = addr.optString("id", "service"),
+                label = addr.optString("label", "Home"),
+                line1 = addr.optString("line1"),
+                line2 = addr.optString("line2"),
+                city = addr.optString("city"),
+                state = addr.optString("state"),
+                pincode = addr.optString("pincode"),
+                latitude = addr.optDouble("latitude").takeIf { it.isFinite() },
+                longitude = addr.optDouble("longitude").takeIf { it.isFinite() },
+            ),
+            scheduledAt = obj.optString("scheduledAt"),
+            status = BookingStatus.entries.find { it.name == obj.optString("status") }
+                ?: BookingStatus.BOOKING_CONFIRMED,
+            workerName = obj.optString("workerName").takeUnless { obj.isNull("workerName") || it.isBlank() },
+            workerPhone = obj.optString("workerPhone").takeUnless { obj.isNull("workerPhone") || it.isBlank() },
+            totalAmount = amount,
+            createdAt = obj.optString("createdAt"),
+        )
+    }
+
+    suspend fun createBooking(token: String, serviceId: String, address: Address, scheduledAt: String): Booking? {
         val payload = JSONObject().apply {
             put("serviceId", serviceId)
             put("scheduledAt", scheduledAt)
             put("address", JSONObject().apply {
-                put("id", address.id)
-                put("label", address.label)
+                put("latitude", address.latitude ?: return null)
+                put("longitude", address.longitude ?: return null)
                 put("line1", address.line1)
+                put("line2", address.line2)
                 put("city", address.city)
                 put("state", address.state)
                 put("pincode", address.pincode)
             })
         }
-
-        val raw = httpPost("/bookings", payload.toString()) ?: return null
-        return try {
-            val json = JSONObject(raw)
-            if (!json.optBoolean("success")) return null
-            val obj = json.getJSONObject("booking")
-            val svcObj = obj.getJSONObject("service")
-            val addrObj = obj.getJSONObject("address")
-
-            val service = Service(
-                id = svcObj.getString("id"),
-                name = svcObj.getString("name"),
-                categoryId = svcObj.getString("category"),
-                subcategory = svcObj.optString("subcategory", ""),
-                description = svcObj.optString("description", ""),
-                basePrice = svcObj.getInt("basePrice"),
-                discountedPrice = if (svcObj.has("discountedPrice") && !svcObj.isNull("discountedPrice")) svcObj.getInt("discountedPrice") else null,
-                durationMinutes = svcObj.optInt("duration", 60),
-                rating = svcObj.optDouble("rating", 4.8).toFloat(),
-                reviewCount = svcObj.optInt("reviewCount", 1000),
-                inclusions = emptyList(),
-                exclusions = emptyList()
-            )
-
-            Booking(
-                id = obj.getString("id"),
-                service = service,
-                address = address,
-                scheduledAt = obj.optString("scheduledAt", scheduledAt),
-                status = BookingStatus.BOOKING_CONFIRMED,
-                workerName = obj.optString("workerName", "Assigned Technician"),
-                workerPhone = obj.optString("workerPhone", "+91 98765 00000"),
-                totalAmount = obj.getInt("totalAmount"),
-                createdAt = obj.optString("createdAt", "Today")
-            )
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
+        val key = "and_${UUID.randomUUID().toString().replace("-", "")}"
+        val raw = request("/bookings", token, payload.toString(), idempotencyKey = key) ?: return null
+        return runCatching { parseBooking(JSONObject(raw).getJSONObject("booking")) }.getOrNull()
     }
 }

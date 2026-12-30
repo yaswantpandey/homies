@@ -22,7 +22,7 @@ export default function TermsPage() {
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-text-primary">1. Agreement to Terms</h2>
             <p>
-              By creating an account, browsing our catalog, or placing a booking on HomiesApp (web or mobile application), you agree to be bound by these Terms of Service. If you disagree with any clause, you must refrain from using the platform.
+              By creating an account, browsing our catalog, or placing a booking on Homies (web or mobile application), you agree to be bound by these Terms of Service. If you disagree with any clause, you must refrain from using the platform.
             </p>
           </section>
 

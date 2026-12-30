@@ -1,11 +1,11 @@
 {
-  "name": "HomiesApp — Professional Home Services in Prayagraj",
-  "short_name": "HomiesApp",
+  "name": "Homies — Full Home Services in Prayagraj",
+  "short_name": "Homies",
   "description": "Book expert electricians, plumbers, AC repair, cleaning, and home maintenance services in Prayagraj.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#0F172A",
+  "background_color": "#F7F8F6",
+  "theme_color": "#0F766E",
   "icons": [
     {
       "src": "/icon.png",

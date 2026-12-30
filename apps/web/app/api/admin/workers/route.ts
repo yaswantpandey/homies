@@ -1,70 +1,144 @@
+import { authenticate } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminDb } from "@/lib/firebase-admin";
+import { mapWorkerRow } from "@/lib/mappers";
+import { isPlainObject, isValidDocId } from "@/lib/security";
+import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
-const MOCK_WORKERS = [
-  { id: "w1", name: "Ramesh Kumar", phone: "9876543210", skills: ["electrical", "appliances"], city: "Prayagraj", pincode: "211001", rating: 4.9, jobs: 2341, kycStatus: "PENDING", idType: "Aadhaar", submittedAt: "2026-08-21" },
-  { id: "w2", name: "Suresh Patel", phone: "9123456780", skills: ["plumbing"], city: "Delhi", pincode: "110001", rating: 4.7, jobs: 1102, kycStatus: "PENDING", idType: "PAN", submittedAt: "2026-08-20" },
-  { id: "w3", name: "Mohan Singh", phone: "9987654321", skills: ["cleaning"], city: "Bangalore", pincode: "560001", rating: 4.8, jobs: 987, kycStatus: "VERIFIED", idType: "Aadhaar", submittedAt: "2026-08-15" },
-  { id: "w4", name: "Arjun Reddy", phone: "9001234567", skills: ["carpentry", "painting"], city: "Hyderabad", pincode: "500001", rating: 4.6, jobs: 543, kycStatus: "REJECTED", idType: "DL", submittedAt: "2026-08-18" },
-  { id: "w5", name: "Kavya Nair", phone: "9111223344", skills: ["cleaning", "appliances"], city: "Chennai", pincode: "600001", rating: 4.95, jobs: 1876, kycStatus: "VERIFIED", idType: "Aadhaar", submittedAt: "2026-08-10" },
-];
+const VALID_KYC_STATUSES = new Set(["PENDING", "VERIFIED", "REJECTED"]);
 
 // GET /api/admin/workers?status=&search=
 export async function GET(req: NextRequest) {
+  const auth = await authenticate(req, true);
+  if (auth.error) return auth.error;
+
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
-    const search = searchParams.get("search")?.toLowerCase();
-
-    const db = getAdminDb();
-    if (!db) {
-      let filtered = [...MOCK_WORKERS];
-      if (status && status !== "ALL") filtered = filtered.filter((w) => w.kycStatus === status);
-      if (search) filtered = filtered.filter((w) => w.name.toLowerCase().includes(search) || w.phone.includes(search));
-      return NextResponse.json({ success: true, count: filtered.length, workers: filtered, source: "mock" });
+    if (status && status !== "ALL" && !VALID_KYC_STATUSES.has(status)) {
+      return NextResponse.json({ error: "Invalid KYC status filter" }, { status: 400 });
     }
 
-    let query: FirebaseFirestore.Query = db.collection("workers").orderBy("createdAt", "desc");
+    const search = searchParams.get("search")?.trim().slice(0, 80).toLowerCase();
+
+    const supabase = getSupabaseAdmin();
+    if (!supabase) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+
+    let query = supabase
+      .from("workers")
+      .select("*")
+      .order("submitted_at", { ascending: false })
+      .limit(100);
 
     if (status && status !== "ALL") {
-      query = query.where("kycStatus", "==", status);
+      query = query.eq("kyc_status", status);
     }
 
-    const snapshot = await query.limit(100).get();
-    let workers = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    const { data, error } = await query;
+    if (error) {
+      return NextResponse.json({ error: "Unable to read workers" }, { status: 503 });
+    }
+
+    let workers = (data ?? []).map((row) => mapWorkerRow(row as Record<string, unknown>));
 
     if (search) {
       workers = workers.filter(
-        (w: any) =>
-          w.name?.toLowerCase().includes(search) ||
-          w.phone?.includes(search)
+        (w) => w.name.toLowerCase().includes(search) || w.phone.includes(search)
       );
     }
 
-    return NextResponse.json({ success: true, count: workers.length, workers });
-  } catch (error: any) {
-    return NextResponse.json({ success: true, workers: MOCK_WORKERS, source: "fallback" });
+    // Generate short-lived signed preview URLs for KYC documents stored in private bucket
+    const withUrls = await Promise.all(
+      workers.map(async (w) => {
+        let aadhaarDocUrl = "";
+        let panDocUrl = "";
+        if (w.aadhaarDocPath && typeof supabase.storage?.from === "function") {
+          const { data: signed } = await supabase.storage
+            .from("kyc-documents")
+            .createSignedUrl(w.aadhaarDocPath, 600)
+            .catch(() => ({ data: null }));
+          aadhaarDocUrl = signed?.signedUrl ?? "";
+        }
+        if (w.panDocPath && typeof supabase.storage?.from === "function") {
+          const { data: signed } = await supabase.storage
+            .from("kyc-documents")
+            .createSignedUrl(w.panDocPath, 600)
+            .catch(() => ({ data: null }));
+          panDocUrl = signed?.signedUrl ?? "";
+        }
+        return {
+          ...w,
+          ...(aadhaarDocUrl ? { aadhaarDocUrl } : {}),
+          ...(panDocUrl ? { panDocUrl } : {}),
+        };
+      })
+    );
+
+    return NextResponse.json(
+      { success: true, count: withUrls.length, workers: withUrls },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "Unable to read workers" }, { status: 503 });
   }
 }
 
 // PATCH /api/admin/workers — Update KYC status
 export async function PATCH(req: NextRequest) {
+  const auth = await authenticate(req, true);
+  if (auth.error) return auth.error;
+
+  const body: unknown = await req.json().catch(() => null);
+  if (!isPlainObject(body)) {
+    return NextResponse.json({ success: false, error: "Invalid request payload" }, { status: 400 });
+  }
+
+  const { workerId, kycStatus } = body;
+  if (
+    !isValidDocId(workerId) ||
+    typeof kycStatus !== "string" ||
+    !VALID_KYC_STATUSES.has(kycStatus)
+  ) {
+    return NextResponse.json(
+      { success: false, error: "Valid workerId and kycStatus required" },
+      { status: 400 }
+    );
+  }
+
   try {
-    const { workerId, kycStatus } = await req.json();
-    if (!workerId || !kycStatus) {
-      return NextResponse.json({ success: false, error: "workerId and kycStatus required" }, { status: 400 });
+    const supabase = getSupabaseAdmin();
+    if (!supabase) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
+
+    const { data: existing } = await supabase
+      .from("workers")
+      .select("id")
+      .eq("id", workerId)
+      .maybeSingle();
+
+    if (!existing) {
+      return NextResponse.json({ success: false, error: "Worker not found" }, { status: 404 });
     }
 
-    const db = getAdminDb();
-    if (db) {
-      await db.collection("workers").doc(workerId).update({
-        kycStatus,
-        kycReviewedAt: new Date().toISOString(),
-      });
+    const now = new Date().toISOString();
+    const { error } = await supabase
+      .from("workers")
+      .update({
+        kyc_status: kycStatus,
+        is_available: kycStatus === "VERIFIED",
+        kyc_reviewed_by: auth.principal.uid,
+        kyc_reviewed_at: now,
+        updated_at: now,
+      })
+      .eq("id", workerId);
+
+    if (error) {
+      return NextResponse.json({ error: "Unable to update worker" }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, workerId, kycStatus });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json(
+      { success: true, workerId, kycStatus },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
+  } catch {
+    return NextResponse.json({ error: "Unable to update worker" }, { status: 500 });
   }
 }

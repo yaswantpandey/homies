@@ -17,7 +17,7 @@ interface SafetyScoreGaugeProps {
 
 const circumference = 2 * Math.PI * 85;
 
-export function SafetyScoreGauge({ score, breakdown, cardId = "HC-89240" }: SafetyScoreGaugeProps) {
+export function SafetyScoreGauge({ score, breakdown, cardId = "Live Assessment" }: SafetyScoreGaugeProps) {
   const color = getScoreColor(score);
   const label = getScoreLabel(score);
   const dashOffset = circumference - (score / 100) * circumference;

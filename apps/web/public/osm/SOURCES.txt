@@ -1,0 +1,14 @@
+Map tiles and data © OpenStreetMap contributors, ODbL
+https://www.openstreetmap.org/copyright
+https://operations.osmfoundation.org/policies/tiles/
+
+Postal coverage: Department of Posts, Government of India, PIN Code Boundaries (2025),
+data.gov.in, Government Open Data License – India.
+https://www.data.gov.in/government-open-data-license-india
+Retrieved via https://bharatlas.com/view/datagov_pincodes
+https://data.bharatlas.com/postal/boundaries/Datagov_Pincode_Boundaries.geojson
+Adaptation: retained the PIN codes listed by Homies in METRO_CITIES, normalized
+geometries to MultiPolygon and removed metadata. Coordinates use GeoJSON order.
+Approximate service coverage only. No official endorsement or warranty.
+
+Leaflet 1.9.4, https://leafletjs.com/, BSD-2-Clause (leaflet-LICENSE.txt).

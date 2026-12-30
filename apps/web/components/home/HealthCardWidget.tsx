@@ -2,108 +2,84 @@
 
 import React from "react";
 import Link from "next/link";
-import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
-import ElectricalServicesIcon from "@mui/icons-material/ElectricalServices";
-import PlumbingIcon from "@mui/icons-material/Plumbing";
-import AcUnitIcon from "@mui/icons-material/AcUnit";
+import HealthAndSafetyOutlinedIcon from "@mui/icons-material/HealthAndSafetyOutlined";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-
-const CARD_FEATURES = [
-  { icon: <ElectricalServicesIcon fontSize="small" className="text-yellow-500" />, label: "Electrical Safety Score" },
-  { icon: <PlumbingIcon           fontSize="small" className="text-blue-500"   />, label: "Plumbing Risk Analysis" },
-  { icon: <AcUnitIcon             fontSize="small" className="text-indigo-500" />, label: "Appliance Health Tracker" },
-];
 
 export function HealthCardWidget() {
+  const sampleScore = 75;
+  const r = 34;
+  const circumference = 2 * Math.PI * r;
+  const offset = circumference - (sampleScore / 100) * circumference;
+
   return (
-    <section className="py-12 bg-brand-bg">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-800 to-emerald-950 p-8 md:p-12">
-          {/* Decorative Circles */}
-          <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-20 -left-10 w-64 h-64 bg-indigo-400/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="h-full bg-gradient-to-br from-[#EDF5F3] to-[#E2EFEA] dark:from-[#152A2C] dark:to-[#133835] border border-primary/20 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-card min-w-0">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-surface/80 dark:bg-surface/60 border border-line text-[11px] font-semibold text-primary mb-2.5">
+            <HealthAndSafetyOutlinedIcon style={{ fontSize: 13 }} />
+            <span>Free Self-Audit Tool</span>
+          </div>
 
-          <div className="relative grid md:grid-cols-2 gap-10 items-center">
-            {/* Left Content */}
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-accent-emerald/20 border border-accent-emerald/30 rounded-full text-sm text-accent-emerald mb-5">
-                <HealthAndSafetyIcon style={{ fontSize: 16 }} />
-                Smart Home Health Card — Free
-              </div>
-              <h2 className="text-3xl md:text-4xl font-extrabold text-white leading-tight mb-3">
-                Know your home&apos;s{" "}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">
-                  safety score
-                </span>
-              </h2>
-              <p className="text-white/60 text-sm leading-relaxed mb-6">
-                Answer a 5-minute questionnaire about your electrical, plumbing, and appliance health. Our AI calculates your Home Safety Score and flags maintenance risks before they become expensive problems.
-              </p>
+          <h3 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
+            Home Health Card
+          </h3>
+          <p className="text-xs sm:text-sm text-ink-secondary mt-1.5 leading-relaxed">
+            Answer a quick 2-minute questionnaire across wiring, plumbing &amp; AC upkeep to get
+            your home readiness score and preventive care checklist.
+          </p>
+        </div>
 
-              <ul className="space-y-3 mb-8">
-                {CARD_FEATURES.map((f) => (
-                  <li key={f.label} className="flex items-center gap-3">
-                    <div className="w-7 h-7 bg-white/10 rounded-lg flex items-center justify-center flex-shrink-0">
-                      {f.icon}
-                    </div>
-                    <span className="text-sm text-white/80 font-medium">{f.label}</span>
-                    <CheckCircleIcon className="text-accent-emerald ml-auto" style={{ fontSize: 18 }} />
-                  </li>
-                ))}
-              </ul>
-
-              <Link
-                href="/health-card"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-accent-emerald text-white font-bold rounded-xl hover:bg-emerald-600 transition-all active:scale-95 shadow-lg shadow-emerald-900/30"
-              >
-                Get Your Free Score
-                <ArrowForwardIcon fontSize="small" />
-              </Link>
-            </div>
-
-            {/* Right — Score Visualization */}
-            <div className="flex justify-center">
-              <div className="relative">
-                {/* Score Ring */}
-                <svg width="200" height="200" viewBox="0 0 200 200" className="drop-shadow-2xl">
-                  <circle cx="100" cy="100" r="85" fill="none" stroke="white" strokeOpacity="0.08" strokeWidth="14" />
-                  <circle
-                    cx="100" cy="100" r="85"
-                    fill="none"
-                    stroke="url(#scoreGrad)"
-                    strokeWidth="14"
-                    strokeLinecap="round"
-                    strokeDasharray="534"
-                    strokeDashoffset="134" /* 75% of 534 = 400.5, offset = 534 - 400.5 = 133.5 */
-                    transform="rotate(-90 100 100)"
-                  />
-                  <defs>
-                    <linearGradient id="scoreGrad" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stopColor="#34D399" />
-                      <stop offset="100%" stopColor="#059669" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-5xl font-black text-white">75</span>
-                  <span className="text-sm text-white/60 font-medium">/ 100</span>
-                  <span className="text-xs text-accent-emerald font-bold mt-1">Good</span>
-                </div>
-
-                {/* Alert Badges */}
-                <div className="absolute -top-2 -right-4 bg-yellow-400 text-yellow-900 text-xs font-bold px-2.5 py-1 rounded-full shadow-lg">
-                  2 Alerts
-                </div>
-                <div className="absolute -bottom-2 -left-4 bg-white/10 backdrop-blur border border-white/20 text-white text-xs font-medium px-3 py-1.5 rounded-xl">
-                  <ElectricalServicesIcon style={{ fontSize: 12 }} className="mr-1 text-yellow-400" />
-                  Wiring: Check Due
-                </div>
-              </div>
+        {/* Clean SVG Ring */}
+        <div className="shrink-0 flex flex-col items-center bg-surface/90 dark:bg-surface/70 border border-line rounded-xl p-2.5">
+          <div className="relative w-20 h-20 flex items-center justify-center">
+            <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80" aria-hidden="true">
+              <circle
+                cx="40"
+                cy="40"
+                r={r}
+                fill="none"
+                stroke="currentColor"
+                className="text-line"
+                strokeWidth="7"
+              />
+              <circle
+                cx="40"
+                cy="40"
+                r={r}
+                fill="none"
+                stroke="currentColor"
+                className="text-primary"
+                strokeWidth="7"
+                strokeDasharray={circumference}
+                strokeDashoffset={offset}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-base font-extrabold text-ink leading-none">
+                {sampleScore}
+              </span>
+              <span className="text-[10px] text-ink-secondary font-semibold">/100</span>
             </div>
           </div>
+          <span className="text-[10px] font-semibold text-ink-secondary mt-1">
+            Sample Score
+          </span>
         </div>
       </div>
-    </section>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-primary/15">
+        <span className="text-xs font-medium text-ink-secondary">
+          Instant checklist · Electrical, Plumbing, AC
+        </span>
+        <Link
+          href="/health-card"
+          className="inline-flex items-center gap-1.5 bg-primary-cta hover:bg-primary-deep text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl min-h-[42px] transition-colors shadow-xs"
+        >
+          <span>Check My Home</span>
+          <ArrowForwardIcon style={{ fontSize: 15 }} />
+        </Link>
+      </div>
+    </div>
   );
 }

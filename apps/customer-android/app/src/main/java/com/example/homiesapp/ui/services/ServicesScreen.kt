@@ -5,7 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,23 +29,31 @@ import com.example.homiesapp.ui.home.categoryIcon
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServicesScreen(
+    allServices: List<Service>,
     initialCategoryId: String? = null,
+    listState: LazyListState = rememberLazyListState(),
     onServiceClick: (String) -> Unit,
     onBack: () -> Unit,
     onCartClick: () -> Unit,
     cartCount: Int,
+    wishlistIds: List<String> = emptyList(),
+    onToggleWishlist: (String) -> Unit = {},
     onAddToCart: (Service) -> Unit,
 ) {
-    val repo = remember { DefaultDataRepository() }
-    val categories = remember { repo.getCategories() }
-    val allServices = remember { repo.getServices() }
+    val categories = APP_CATEGORIES
 
     var selectedCategory by remember { mutableStateOf(initialCategoryId ?: "all") }
     var searchQuery by remember { mutableStateOf("") }
+    var onlyDeals by remember { mutableStateOf(false) }
+    var under500 by remember { mutableStateOf(false) }
+    var expressOnly by remember { mutableStateOf(false) }
 
-    val displayed = remember(selectedCategory, searchQuery) {
+    val displayed = remember(allServices, selectedCategory, searchQuery, onlyDeals, under500, expressOnly) {
         allServices
             .filter { if (selectedCategory == "all") true else it.categoryId == selectedCategory }
+            .filter { if (!onlyDeals) true else it.hasDiscount }
+            .filter { if (!under500) true else it.displayPrice < 500 }
+            .filter { if (!expressOnly) true else it.durationMinutes <= 45 }
             .filter {
                 if (searchQuery.isBlank()) true
                 else it.name.contains(searchQuery, ignoreCase = true) ||
@@ -56,7 +66,7 @@ fun ServicesScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(BrandBlack)
+                    .background(FkBlue)
             ) {
                 TopAppBar(
                     title = {
@@ -71,12 +81,12 @@ fun ServicesScreen(
                             Icon(Icons.Filled.ArrowBack, "Back", tint = White)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = BrandBlack),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = FkBlue),
                     actions = {
                         BadgedBox(
                             badge = {
                                 if (cartCount > 0)
-                                    Badge(containerColor = AmberAccent, contentColor = BrandBlack) {
+                                    Badge(containerColor = FkYellow, contentColor = TextPrimary) {
                                         Text(cartCount.toString(), fontWeight = FontWeight.Black, fontSize = 10.sp)
                                     }
                             }
@@ -89,30 +99,30 @@ fun ServicesScreen(
                     }
                 )
 
-                // Search bar
+                // Crisp White Flipkart Search Bar (keeps "Search services..." placeholder)
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search services...", color = Color(0xFF94A3B8)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = Color(0xFF94A3B8)) },
+                    placeholder = { Text("Search services...", color = TextMuted) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = FkBlue) },
                     trailingIcon = {
                         if (searchQuery.isNotBlank())
                             IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Filled.Clear, null, tint = Color(0xFF94A3B8))
+                                Icon(Icons.Filled.Clear, null, tint = TextSecondary)
                             }
                     },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF1E293B),
-                        unfocusedContainerColor = Color(0xFF1E293B),
-                        focusedBorderColor = AmberAccent,
-                        unfocusedBorderColor = Color(0xFF334155),
-                        focusedTextColor = White,
-                        unfocusedTextColor = White,
+                        focusedContainerColor = White,
+                        unfocusedContainerColor = White,
+                        focusedBorderColor = FkYellow,
+                        unfocusedBorderColor = White,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
                     ),
                 )
 
@@ -128,9 +138,12 @@ fun ServicesScreen(
                         onClick  = { selectedCategory = "all" },
                         label    = { Text("All", fontWeight = FontWeight.Bold) },
                         colors   = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AmberAccent,
-                            selectedLabelColor     = BrandBlack,
-                        )
+                            selectedContainerColor = FkYellow,
+                            selectedLabelColor     = TextPrimary,
+                            containerColor         = FkBlueDark,
+                            labelColor             = White,
+                        ),
+                        border = null,
                     )
                     categories.forEach { cat ->
                         FilterChip(
@@ -138,11 +151,12 @@ fun ServicesScreen(
                             onClick  = { selectedCategory = cat.id },
                             label    = { Text(cat.label, fontWeight = FontWeight.SemiBold) },
                             colors   = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AmberAccent,
-                                selectedLabelColor     = BrandBlack,
-                                containerColor         = Color(0xFF1E293B),
-                                labelColor             = Color(0xFF94A3B8),
-                            )
+                                selectedContainerColor = FkYellow,
+                                selectedLabelColor     = TextPrimary,
+                                containerColor         = FkBlueDark,
+                                labelColor             = White,
+                            ),
+                            border = null,
                         )
                     }
                 }
@@ -165,25 +179,51 @@ fun ServicesScreen(
             }
         } else {
             LazyColumn(
-                Modifier
+                state = listState,
+                modifier = Modifier
                     .fillMaxSize()
                     .padding(inner),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
-                    Text(
-                        "${displayed.size} service${if (displayed.size != 1) "s" else ""} available",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextMuted,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilterChip(
+                                selected = onlyDeals,
+                                onClick = { onlyDeals = !onlyDeals },
+                                label = { Text("Deal Offers", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            )
+                            FilterChip(
+                                selected = under500,
+                                onClick = { under500 = !under500 },
+                                label = { Text("Under ₹500", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            )
+                            FilterChip(
+                                selected = expressOnly,
+                                onClick = { expressOnly = !expressOnly },
+                                label = { Text("Express ≤45m", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            )
+                        }
+                        Text(
+                            "${displayed.size} service${if (displayed.size != 1) "s" else ""} available",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextMuted,
+                        )
+                    }
                 }
                 items(displayed) { svc ->
                     ServiceListItem(
-                        service     = svc,
-                        onItemClick = { onServiceClick(svc.id) },
-                        onAddToCart = { onAddToCart(svc) },
+                        service          = svc,
+                        isWishlisted     = wishlistIds.contains(svc.id),
+                        onToggleWishlist = { onToggleWishlist(svc.id) },
+                        onItemClick      = { onServiceClick(svc.id) },
+                        onAddToCart      = { onAddToCart(svc) },
                     )
                 }
             }
@@ -194,6 +234,8 @@ fun ServicesScreen(
 @Composable
 private fun ServiceListItem(
     service: Service,
+    isWishlisted: Boolean,
+    onToggleWishlist: () -> Unit,
     onItemClick: () -> Unit,
     onAddToCart: () -> Unit,
 ) {
@@ -248,17 +290,25 @@ private fun ServiceListItem(
                     )
                     if (service.isMostBooked) {
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = AmberLight,
+                            shape = RoundedCornerShape(4.dp),
+                            color = FkYellow,
                         ) {
                             Text(
-                                "★ Popular",
+                                "Popular",
                                 Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                 style      = MaterialTheme.typography.labelSmall,
-                                color      = AmberDark,
+                                color      = TextPrimary,
                                 fontWeight = FontWeight.Black,
                             )
                         }
+                    }
+                    IconButton(onClick = onToggleWishlist, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            if (isWishlisted) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "Wishlist",
+                            tint = if (isWishlisted) FkCoral else TextMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
 
@@ -273,20 +323,32 @@ private fun ServiceListItem(
 
                 // Rating + duration
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment     = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = FkGreen,
                     ) {
-                        Icon(Icons.Filled.Star, null, tint = AmberAccent, modifier = Modifier.size(12.dp))
-                        Text(
-                            "${service.rating} (${service.reviewCount / 1000}K)",
-                            style  = MaterialTheme.typography.labelSmall,
-                            color  = TextSecondary,
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment     = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                "${service.rating}",
+                                style      = MaterialTheme.typography.labelSmall,
+                                color      = White,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Icon(Icons.Filled.Star, null, tint = White, modifier = Modifier.size(11.dp))
+                        }
                     }
+                    Text(
+                        "(${service.reviewCount})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -307,34 +369,50 @@ private fun ServiceListItem(
                     verticalAlignment     = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text(
-                            "₹${service.displayPrice}",
-                            style      = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color      = TextPrimary,
-                        )
-                        if (service.hasDiscount) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             Text(
-                                "₹${service.basePrice}",
-                                style          = MaterialTheme.typography.bodySmall,
-                                color          = TextMuted,
-                                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                                "₹${service.displayPrice}",
+                                style      = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color      = TextPrimary,
                             )
+                            if (service.hasDiscount) {
+                                Text(
+                                    "₹${service.basePrice}",
+                                    style          = MaterialTheme.typography.bodySmall,
+                                    color          = TextMuted,
+                                    textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
+                                )
+                            }
+                        }
+                        if (service.hasDiscount) {
+                            val pct = ((service.basePrice - service.displayPrice) * 100) / service.basePrice
+                            if (pct > 0) {
+                                Text(
+                                    "$pct% off today",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FkGreen,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
                     }
 
                     Button(
                         onClick  = onAddToCart,
-                        shape    = RoundedCornerShape(10.dp),
+                        shape    = RoundedCornerShape(8.dp),
                         colors   = ButtonDefaults.buttonColors(
-                            containerColor = BrandBlack,
-                            contentColor   = White,
+                            containerColor = FkOrange,
+                            contentColor   = TextPrimary,
                         ),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Add", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Add", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                     }
                 }
             }

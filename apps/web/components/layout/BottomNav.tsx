@@ -6,89 +6,134 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { clsx } from "clsx";
 
-// MUI Icons
 import HomeIcon from "@mui/icons-material/Home";
-import ElectricalServicesIcon from "@mui/icons-material/ElectricalServices";
-import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
-import BookOnlineIcon from "@mui/icons-material/BookOnline";
-import PersonIcon from "@mui/icons-material/Person";
+import GridViewIcon from "@mui/icons-material/GridView";
+import EventNoteIcon from "@mui/icons-material/EventNote";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 
 import { useAuthStore } from "@/lib/store";
-
-const TABS = [
-  { href: "/", label: "Home", icon: <HomeIcon style={{ fontSize: 22 }} /> },
-  { href: "/services/electrical", label: "Services", icon: <ElectricalServicesIcon style={{ fontSize: 22 }} /> },
-  { href: "/health-card", label: "Health Card", icon: <HealthAndSafetyIcon style={{ fontSize: 22 }} /> },
-  { href: "/orders", label: "My Orders", icon: <BookOnlineIcon style={{ fontSize: 22 }} /> },
-];
 
 export function BottomNav() {
   const pathname = usePathname();
   const { user } = useAuthStore();
 
-  // Don't show bottom nav on admin dashboard or worker register page to keep admin clean
-  if (pathname.startsWith("/dashboard") || pathname.startsWith("/workers") || pathname.startsWith("/finance") || pathname.startsWith("/bookings")) {
+  if (
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/workers") ||
+    pathname.startsWith("/finance") ||
+    pathname.startsWith("/bookings") ||
+    pathname.startsWith("/settings")
+  ) {
     return null;
   }
 
-  return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-brand-border shadow-lg px-2 py-1.5 backdrop-blur-md bg-white/95">
-      <div className="flex items-center justify-around max-w-md mx-auto">
-        {TABS.map((tab) => {
-          const isActive = tab.href === "/" ? pathname === "/" : pathname.startsWith(tab.href);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              className={clsx(
-                "flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all duration-150 relative min-w-[56px]",
-                isActive ? "text-accent-emerald font-extrabold" : "text-text-muted hover:text-text-primary"
-              )}
-            >
-              <div className={clsx("transition-transform duration-150", isActive && "scale-110")}>
-                {tab.icon}
-              </div>
-              <span className="text-[10px] tracking-tight mt-0.5 font-medium">
-                {tab.label}
-              </span>
-              {isActive && (
-                <span className="absolute -top-1.5 w-6 h-0.5 bg-accent-emerald rounded-full" />
-              )}
-            </Link>
-          );
-        })}
+  const isHomeActive = pathname === "/";
+  const isCategoriesActive =
+    pathname.startsWith("/services") || pathname.startsWith("/service/");
+  const isBookingsActive =
+    pathname.startsWith("/orders") || pathname.startsWith("/booking");
+  const isHelpActive =
+    pathname.startsWith("/contact") ||
+    pathname.startsWith("/safety") ||
+    pathname.startsWith("/refund") ||
+    pathname.startsWith("/blog");
+  const isProfileActive =
+    pathname.startsWith("/auth") || pathname.startsWith("/profile");
 
-        {/* Account Tab */}
-        <Link
-          href={user ? "/orders" : "/auth"}
-          className={clsx(
-            "flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all duration-150 relative min-w-[56px]",
-            pathname.startsWith("/auth") ? "text-accent-emerald font-extrabold" : "text-text-muted hover:text-text-primary"
-          )}
-        >
-          {user ? (
-            user.photoURL ? (
-              <Image
-                src={user.photoURL}
-                alt={user.name ?? "User"}
-                width={22}
-                height={22}
-                className="rounded-full border border-accent-emerald"
-              />
-            ) : (
-              <div className="w-5 h-5 bg-brand-black text-white rounded-full flex items-center justify-center text-[10px] font-bold">
-                {(user.name ?? "U")[0].toUpperCase()}
-              </div>
-            )
-          ) : (
-            <PersonIcon style={{ fontSize: 22 }} />
-          )}
-          <span className="text-[10px] tracking-tight mt-0.5 font-medium">
-            {user ? user.name.split(" ")[0] : "Account"}
+  const tabClass = (active: boolean) =>
+    clsx(
+      "group flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-xl transition-colors",
+      active ? "text-primary" : "text-ink-muted hover:text-ink"
+    );
+
+  const pillClass = (active: boolean) =>
+    clsx(
+      "w-10 h-7 rounded-xl flex items-center justify-center transition-colors",
+      active ? "bg-primary-tint text-primary" : "group-hover:bg-elevated"
+    );
+
+  return (
+    <nav
+      aria-label="Mobile Navigation"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-2px_12px_rgba(16,26,32,0.08)]"
+    >
+      <div className="grid grid-cols-5 items-center max-w-lg mx-auto px-1.5 py-1">
+        {/* 1. Home */}
+        <Link href="/" className={tabClass(isHomeActive)}>
+          <span className={pillClass(isHomeActive)}>
+            <HomeIcon style={{ fontSize: 21 }} />
           </span>
-          {pathname.startsWith("/auth") && (
-            <span className="absolute -top-1.5 w-6 h-0.5 bg-accent-emerald rounded-full" />
-          )}
+          <span className={clsx("text-[10px] mt-0.5 leading-none", isHomeActive ? "font-bold text-primary" : "font-medium")}>
+            Home
+          </span>
+        </Link>
+
+        {/* 2. Categories */}
+        <Link href="/services" className={tabClass(isCategoriesActive)}>
+          <span className={pillClass(isCategoriesActive)}>
+            <GridViewIcon style={{ fontSize: 20 }} />
+          </span>
+          <span className={clsx("text-[10px] mt-0.5 leading-none", isCategoriesActive ? "font-bold text-primary" : "font-medium")}>
+            Categories
+          </span>
+        </Link>
+
+        {/* 3. Bookings */}
+        <Link href="/orders" className={tabClass(isBookingsActive)}>
+          <span className={pillClass(isBookingsActive)}>
+            <EventNoteIcon style={{ fontSize: 20 }} />
+          </span>
+          <span className={clsx("text-[10px] mt-0.5 leading-none", isBookingsActive ? "font-bold text-primary" : "font-medium")}>
+            Bookings
+          </span>
+        </Link>
+
+        {/* 4. Help */}
+        <Link href="/contact" className={tabClass(isHelpActive)}>
+          <span className={pillClass(isHelpActive)}>
+            <HelpOutlineIcon style={{ fontSize: 20 }} />
+          </span>
+          <span className={clsx("text-[10px] mt-0.5 leading-none", isHelpActive ? "font-bold text-primary" : "font-medium")}>
+            Help
+          </span>
+        </Link>
+
+        {/* 5. Profile */}
+        <Link
+          href={user ? "/profile" : "/auth"}
+          aria-label={user ? `Profile (${user.name})` : "Profile"}
+          className={tabClass(isProfileActive)}
+        >
+          <span
+            className={clsx(
+              "w-7 h-7 rounded-full flex items-center justify-center overflow-hidden border transition-colors",
+              isProfileActive
+                ? "border-primary bg-primary-tint text-primary"
+                : "border-line bg-elevated text-ink-muted"
+            )}
+          >
+            {user ? (
+              user.photoURL ? (
+                <Image
+                  src={user.photoURL}
+                  alt={user.name ?? "Profile"}
+                  width={26}
+                  height={26}
+                  className="w-full h-full object-cover rounded-full"
+                />
+              ) : (
+                <span className="text-[11px] font-bold">
+                  {(user.name ?? "U")[0].toUpperCase()}
+                </span>
+              )
+            ) : (
+              <PersonOutlineIcon style={{ fontSize: 18 }} />
+            )}
+          </span>
+          <span className={clsx("text-[10px] mt-0.5 leading-none truncate max-w-[56px]", isProfileActive ? "font-bold text-primary" : "font-medium")}>
+            Profile
+          </span>
         </Link>
       </div>
     </nav>

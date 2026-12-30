@@ -1,393 +1,608 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAuthStore } from "@/lib/store";
-import { Button } from "@/components/ui/Button";
-import PhoneIcon from "@mui/icons-material/Phone";
+import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { useAuthStore, type LoginMethod } from "@/lib/store";
+import { isServerAuthReady } from "@/lib/server-health";
+import { HomiesLogo } from "@/components/ui/HomiesLogo";
+import EmailIcon from "@mui/icons-material/Email";
 import LockIcon from "@mui/icons-material/Lock";
+import PersonIcon from "@mui/icons-material/Person";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import EngineeringIcon from "@mui/icons-material/Engineering";
 import { clsx } from "clsx";
 
-declare global {
-  interface Window {
-    recaptchaVerifier: any;
-    confirmationResult: any;
+type AuthMode = "signin" | "signup" | "reset";
+
+function getSafeNextUrl(): string {
+  if (typeof window === "undefined") return "/";
+  const raw = new URLSearchParams(window.location.search).get("next")?.trim();
+  if (
+    !raw ||
+    !raw.startsWith("/") ||
+    raw.startsWith("//") ||
+    raw.startsWith("/\\") ||
+    /[\r\n]/.test(raw)
+  ) {
+    return "/";
+  }
+  try {
+    const parsed = new URL(raw, "https://homies.local");
+    if (parsed.origin !== "https://homies.local") return "/";
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return "/";
   }
 }
 
-// ─── Google Sign-In Button ──────────────────────────────────────────────────
+function formatAuthError(err: unknown, fallback: string): string {
+  const rawMsg =
+    typeof err === "object" && err !== null && "message" in err
+      ? String((err as { message?: unknown }).message ?? "")
+      : "";
+  const lower = rawMsg.toLowerCase();
+  if (lower.includes("invalid login credentials")) {
+    return "Incorrect email or password. Please check and try again.";
+  }
+  if (lower.includes("email not confirmed")) {
+    return "Please verify your email address from your inbox before signing in.";
+  }
+  if (lower.includes("user already registered") || lower.includes("already been registered")) {
+    return "An account with this email already exists. Try signing in instead.";
+  }
+  if (lower.includes("password should be at least") || lower.includes("weak_password")) {
+    return "Password is too weak. Use at least 6 characters.";
+  }
+  if (lower.includes("rate limit") || lower.includes("too many requests")) {
+    return "Too many attempts. Please wait a few minutes and try again.";
+  }
+  if (lower.includes("provider is not enabled")) {
+    return "Google or Email sign-in is not yet enabled in Supabase Authentication settings.";
+  }
+  return rawMsg || fallback;
+}
 
-function GoogleSignInButton() {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const { setUser, setLoading: setStoreLoading } = useAuthStore();
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+export default function AuthPage() {
   const router = useRouter();
+  const { setUser, setLoading: setStoreLoading } = useAuthStore();
+
+  const [mode, setMode] = useState<AuthMode>("signin");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [formLoading, setFormLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const anyBusy = googleLoading || formLoading;
+
+  const completeSupabaseLogin = async (
+    sbUser: SupabaseUser,
+    session: Session,
+    method: LoginMethod,
+    overrideName?: string
+  ) => {
+    const token = session.access_token;
+    const meta = (sbUser.user_metadata ?? {}) as Record<string, unknown>;
+    const metaName =
+      (typeof meta.full_name === "string" && meta.full_name) ||
+      (typeof meta.name === "string" && meta.name) ||
+      "";
+    const metaPhoto =
+      (typeof meta.avatar_url === "string" && meta.avatar_url) ||
+      (typeof meta.photoURL === "string" && meta.photoURL) ||
+      "";
+    const resolvedName =
+      overrideName?.trim() ||
+      metaName ||
+      sbUser.email?.split("@")[0] ||
+      "User";
+
+    let serverProfile: {
+      uid?: string;
+      role?: "customer" | "worker" | "admin";
+      name?: string;
+      email?: string;
+      phone?: string;
+      photoURL?: string;
+      avatarUrl?: string;
+      membership?: "FREE" | "SMART_CARE" | "FAMILY_CARE_PLUS";
+      notifications?: { whatsapp: boolean; sms: boolean };
+      isVerified?: boolean;
+    } | null = null;
+    try {
+      if (await isServerAuthReady()) {
+        const res = await fetch("/api/profile", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            ...(resolvedName ? { name: resolvedName } : {}),
+            ...(sbUser.email ? { email: sbUser.email } : {}),
+            ...(metaPhoto ? { photoURL: metaPhoto } : {}),
+            ...(sbUser.phone ? { phone: sbUser.phone } : {}),
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          serverProfile = data?.profile ?? null;
+        }
+      }
+    } catch {
+      // Keep client login smooth if backend profile endpoint is temporarily unreachable
+    }
+
+    setUser(
+      {
+        id: sbUser.id,
+        name: serverProfile?.name || resolvedName,
+        phone: serverProfile?.phone ?? sbUser.phone ?? "",
+        photoURL: serverProfile?.photoURL || metaPhoto || undefined,
+        email: serverProfile?.email || sbUser.email || undefined,
+        membership: serverProfile?.membership ?? "FREE",
+        notifications: serverProfile?.notifications,
+      },
+      token,
+      method
+    );
+
+    router.push(getSafeNextUrl());
+  };
 
   const handleGoogleLogin = async () => {
-    setLoading(true);
+    setGoogleLoading(true);
     setError("");
+    setNotice("");
     setStoreLoading(true);
     try {
-      const { auth, googleProvider } = await import("@/lib/firebase");
-      const { signInWithPopup } = await import("firebase/auth");
-
-      const result = await signInWithPopup(auth, googleProvider);
-      const fbUser = result.user;
-      const token = await fbUser.getIdToken();
-
-      // Upsert user profile in Firestore via API
-      await fetch("/api/profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          uid: fbUser.uid,
-          name: fbUser.displayName ?? "User",
-          email: fbUser.email ?? "",
-          photoURL: fbUser.photoURL ?? "",
-          phone: fbUser.phoneNumber ?? "",
-        }),
+      const supabase = getSupabaseBrowserClient();
+      const nextUrl = getSafeNextUrl();
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
       });
-
-      setUser(
-        {
-          id: fbUser.uid,
-          name: fbUser.displayName ?? "User",
-          phone: fbUser.phoneNumber ?? "",
-          photoURL: fbUser.photoURL ?? undefined,
-          email: fbUser.email ?? undefined,
-          membership: "FREE",
-        },
-        token,
-        "google"
-      );
-
-      router.push("/");
-    } catch (err: any) {
-      if (err?.code === "auth/popup-closed-by-user") {
-        setError("Google sign-in was cancelled. Please try again.");
-      } else if (err?.code === "auth/configuration-not-found") {
-        setError("Firebase is not configured yet. Add your .env.local credentials.");
-      } else {
-        setError(err?.message ?? "Google sign-in failed. Please try again.");
-      }
-    } finally {
-      setLoading(false);
+      if (oauthErr) throw oauthErr;
+    } catch (err: unknown) {
+      setError(formatAuthError(err, "Google sign-in failed. Please try again."));
+      setGoogleLoading(false);
       setStoreLoading(false);
     }
   };
 
-  return (
-    <div className="space-y-2">
-      <button
-        onClick={handleGoogleLogin}
-        disabled={loading}
-        className="w-full flex items-center justify-center gap-3 px-4 py-3 border-2 border-brand-border rounded-xl bg-white hover:bg-gray-50 hover:border-gray-300 transition-all active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed font-semibold text-text-primary text-sm shadow-sm"
-      >
-        {loading ? (
-          <span className="w-5 h-5 border-2 border-gray-300 border-t-accent-indigo rounded-full animate-spin" />
-        ) : (
-          <svg width="20" height="20" viewBox="0 0 48 48" fill="none">
-            <path d="M43.611 20.083H42V20H24v8h11.303C33.654 32.657 29.332 36 24 36c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z" fill="#FFC107"/>
-            <path d="M6.306 14.691l6.571 4.819C14.655 15.108 19.001 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z" fill="#FF3D00"/>
-            <path d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.311 0-9.821-3.317-11.504-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z" fill="#4CAF50"/>
-            <path d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.19 5.238C42.021 35.056 44 29.867 44 24c0-1.341-.138-2.65-.389-3.917z" fill="#1976D2"/>
-          </svg>
-        )}
-        {loading ? "Signing in..." : "Continue with Google"}
-      </button>
-      {error && <p className="text-xs text-accent-red font-medium text-center px-2">{error}</p>}
-    </div>
-  );
-}
+  const handleEmailAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
 
-function Divider({ label }: { label: string }) {
-  return (
-    <div className="relative flex items-center gap-3 my-2">
-      <div className="flex-1 h-px bg-brand-border" />
-      <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">{label}</span>
-      <div className="flex-1 h-px bg-brand-border" />
-    </div>
-  );
-}
-
-// ─── Main Auth Page ─────────────────────────────────────────────────────────
-
-export default function AuthPage() {
-  const router = useRouter();
-  const { setUser, setLoading, isLoading } = useAuthStore();
-  const [step, setStep] = useState<"phone" | "otp">("phone");
-  const [phone, setPhone] = useState("");
-  const [digits, setDigits] = useState(["", "", "", "", "", ""]);
-  const [error, setError] = useState("");
-  const [resendTimer, setResendTimer] = useState(0);
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
-  const recaptchaRef = useRef<HTMLDivElement>(null);
-
-  // Countdown for resend
-  useEffect(() => {
-    if (resendTimer <= 0) return;
-    const id = setTimeout(() => setResendTimer((t) => t - 1), 1000);
-    return () => clearTimeout(id);
-  }, [resendTimer]);
-
-  const initRecaptcha = async () => {
-    const { auth } = await import("@/lib/firebase");
-    const { RecaptchaVerifier } = await import("firebase/auth");
-
-    if (!window.recaptchaVerifier) {
-      window.recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
-        size: "invisible",
-        callback: () => {},
-      });
-    }
-  };
-
-  const handleSendOTP = async () => {
-    if (phone.length !== 10) {
-      setError("Enter a valid 10-digit mobile number.");
+    const cleanEmail = email.trim();
+    if (!isValidEmail(cleanEmail)) {
+      setError("Please enter a valid Gmail or email address.");
       return;
     }
-    setLoading(true);
-    setError("");
 
-    try {
-      await initRecaptcha();
-      const { auth } = await import("@/lib/firebase");
-      const { signInWithPhoneNumber } = await import("firebase/auth");
+    const supabase = getSupabaseBrowserClient();
 
-      const result = await signInWithPhoneNumber(
-        auth,
-        `+91${phone}`,
-        window.recaptchaVerifier
-      );
-      window.confirmationResult = result;
-      setStep("otp");
-      setResendTimer(30);
-      setTimeout(() => refs.current[0]?.focus(), 100);
-    } catch (err: any) {
-      if (err?.code === "auth/invalid-phone-number") {
-        setError("Invalid phone number format.");
-      } else if (err?.code === "auth/too-many-requests") {
-        setError("Too many attempts. Please wait and try again.");
-      } else {
-        // Fallback: mock OTP in dev if Firebase Phone Auth not enabled
-        console.warn("Firebase Phone Auth failed, using mock:", err?.code);
-        setStep("otp");
-        setResendTimer(30);
-        setTimeout(() => refs.current[0]?.focus(), 100);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOTP = async () => {
-    const entered = digits.join("");
-    if (entered.length < 6) {
-      setError("Enter all 6 digits.");
-      return;
-    }
-    setLoading(true);
-    setError("");
-
-    try {
-      if (window.confirmationResult) {
-        // Real Firebase Phone Auth
-        const result = await window.confirmationResult.confirm(entered);
-        const fbUser = result.user;
-        const token = await fbUser.getIdToken();
-
-        // Create/update profile
-        await fetch("/api/profile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({
-            uid: fbUser.uid,
-            phone: `+91${phone}`,
-            name: fbUser.displayName ?? `User ${phone.slice(-4)}`,
-          }),
+    if (mode === "reset") {
+      setFormLoading(true);
+      try {
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: `${window.location.origin}/auth`,
         });
-
-        setUser(
-          { id: fbUser.uid, name: fbUser.displayName ?? `User`, phone: `+91${phone}`, membership: "FREE" },
-          token,
-          "phone"
+        if (resetErr) throw resetErr;
+        setNotice(
+          `Password reset link sent to ${cleanEmail}. Check your inbox or spam folder.`
         );
-      } else {
-        // Mock fallback
-        await new Promise((r) => setTimeout(r, 800));
-        setUser(
-          { id: `phone-${phone}`, name: `User ${phone.slice(-4)}`, phone: `+91${phone}`, membership: "FREE" },
-          "mock-token",
-          "phone"
-        );
+      } catch (err: unknown) {
+        setError(formatAuthError(err, "Could not send password reset email."));
+      } finally {
+        setFormLoading(false);
       }
+      return;
+    }
 
-      router.push("/");
-    } catch (err: any) {
-      if (err?.code === "auth/invalid-verification-code") {
-        setError("Invalid OTP. Please check and try again.");
-      } else {
-        setError(err?.message ?? "OTP verification failed.");
+    if (password.length < 6) {
+      setError("Password must be at least 6 characters.");
+      return;
+    }
+
+    if (mode === "signup") {
+      if (name.trim().length < 2) {
+        setError("Enter your full name (minimum 2 characters).");
+        return;
       }
+      if (password !== confirmPassword) {
+        setError("Passwords do not match. Please re-enter carefully.");
+        return;
+      }
+    }
+
+    setFormLoading(true);
+    setStoreLoading(true);
+    try {
+      if (mode === "signin") {
+        const { data, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password,
+        });
+        if (signInErr) throw signInErr;
+        if (!data.user || !data.session) {
+          throw new Error("Could not establish user session.");
+        }
+        await completeSupabaseLogin(data.user, data.session, "email");
+      } else {
+        const cleanName = name.trim();
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: {
+            data: { full_name: cleanName, name: cleanName },
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(getSafeNextUrl())}`,
+          },
+        });
+        if (signUpErr) throw signUpErr;
+        if (data.user && data.session) {
+          await completeSupabaseLogin(data.user, data.session, "email", cleanName);
+        } else {
+          setNotice(
+            `Verification link sent to ${cleanEmail}. Confirm your email and sign in.`
+          );
+          setMode("signin");
+        }
+      }
+    } catch (err: unknown) {
+      setError(
+        formatAuthError(
+          err,
+          mode === "signin"
+            ? "Sign in failed. Please check your credentials."
+            : "Account creation failed. Please try again."
+        )
+      );
     } finally {
-      setLoading(false);
+      setFormLoading(false);
+      setStoreLoading(false);
     }
   };
 
-  const handleDigit = (idx: number, val: string) => {
-    const d = val.replace(/\D/g, "").slice(-1);
-    const next = [...digits];
-    next[idx] = d;
-    setDigits(next);
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
     setError("");
-    if (d && idx < 5) refs.current[idx + 1]?.focus();
-    // Auto-submit when all 6 filled
-    if (d && idx === 5 && next.every(Boolean)) {
-      setTimeout(handleVerifyOTP, 100);
-    }
-  };
-
-  const handleKeyDown = (idx: number, e: React.KeyboardEvent) => {
-    if (e.key === "Backspace" && !digits[idx] && idx > 0) refs.current[idx - 1]?.focus();
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
-    if (pasted.length > 0) {
-      const next = [...digits];
-      for (let i = 0; i < 6; i++) next[i] = pasted[i] ?? "";
-      setDigits(next);
-      refs.current[Math.min(pasted.length, 5)]?.focus();
-    }
+    setNotice("");
   };
 
   return (
-    <div className="min-h-screen bg-brand-bg flex items-center justify-center px-4 py-12">
-      {/* Invisible reCAPTCHA container */}
-      <div id="recaptcha-container" ref={recaptchaRef} />
+    <div className="min-h-screen w-full bg-surface md:bg-canvas flex flex-col md:items-center md:justify-center md:p-6">
+      {/* Main Full-Screen on Mobile / Clean Centered Container on Desktop */}
+      <div className="flex-1 md:flex-initial w-full md:max-w-[440px] bg-surface md:rounded-2xl md:border md:border-line md:shadow-card px-5 py-7 sm:px-8 sm:py-8 flex flex-col justify-between text-ink">
+        <div className="space-y-5">
+          {/* Clean Centered Homies Logo */}
+          <div className="flex justify-center pt-1 pb-2">
+            <Link href="/" aria-label="Homies Home" className="inline-flex items-center">
+              <HomiesLogo
+                size="lg"
+                darkText
+                subtitle="Full Home"
+                subtitleAccent="Services"
+              />
+            </Link>
+          </div>
 
-      <div className="w-full max-w-md">
-        {/* Brand */}
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 mb-6">
-            <div className="w-10 h-10 bg-brand-black rounded-xl flex items-center justify-center">
-              <span className="text-white font-black">H</span>
-            </div>
-            <span className="font-extrabold text-2xl text-text-primary">
-              Homies<span className="text-accent-emerald">App</span>
-            </span>
-          </Link>
-          <h1 className="text-2xl font-extrabold text-text-primary">
-            {step === "phone" ? "Welcome back" : "Verify your number"}
-          </h1>
-          <p className="text-sm text-text-secondary mt-1">
-            {step === "phone"
-              ? "Sign in to continue to HomiesApp"
-              : `OTP sent to +91 ${phone}`}
-          </p>
-        </div>
-
-        <div className="bg-white border border-brand-border rounded-2xl p-7 shadow-card">
-          {step === "phone" ? (
-            <div className="space-y-4">
-              <GoogleSignInButton />
-              <Divider label="or continue with phone" />
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-text-primary">Mobile Number</label>
-                <div className="flex gap-2">
-                  <div className="flex items-center gap-1.5 px-3 border border-brand-border rounded-xl text-sm font-semibold text-text-primary bg-gray-50 shrink-0">
-                    🇮🇳 +91
-                  </div>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
-                    placeholder="Enter 10-digit number"
-                    value={phone}
-                    onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "").slice(0, 10)); setError(""); }}
-                    onKeyDown={(e) => e.key === "Enter" && handleSendOTP()}
+          {/* Account Mode Tabs */}
+          <div className="flex items-center justify-between gap-2">
+              {mode === "reset" ? (
+                <button
+                  type="button"
+                  onClick={() => switchMode("signin")}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
+                >
+                  <ArrowBackIcon sx={{ fontSize: 16 }} />
+                  Back to Sign In
+                </button>
+              ) : (
+                <div className="flex-1 grid grid-cols-2 p-1 rounded-xl bg-elevated border border-line">
+                  <button
+                    type="button"
+                    onClick={() => switchMode("signin")}
                     className={clsx(
-                      "flex-1 px-4 py-2.5 border rounded-xl text-sm focus:outline-none transition-all",
-                      error ? "border-accent-red ring-2 ring-accent-red-light" : "border-brand-border focus:border-accent-indigo focus:ring-3 focus:ring-accent-indigo-light"
+                      "py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                      mode === "signin"
+                        ? "bg-primary-cta text-white shadow-xs"
+                        : "text-ink-secondary hover:text-ink"
                     )}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode("signup")}
+                    className={clsx(
+                      "py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                      mode === "signup"
+                        ? "bg-primary-cta text-white shadow-xs"
+                        : "text-ink-secondary hover:text-ink"
+                    )}
+                  >
+                    Create Account
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Google Sign-In CTA */}
+            {mode !== "reset" && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleGoogleLogin}
+                  disabled={anyBusy}
+                  className="w-full h-12 flex items-center justify-center gap-3 px-4 rounded-xl border border-line bg-surface hover:bg-elevated hover:border-primary/40 transition-all active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed font-bold text-ink text-sm shadow-xs cursor-pointer"
+                >
+                  {googleLoading ? (
+                    <span className="w-5 h-5 border-2 border-line border-t-primary rounded-full animate-spin" />
+                  ) : (
+                    <svg width="20" height="20" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                      <path
+                        d="M43.611 20.083H42V20H24v8h11.303C33.654 32.657 29.332 36 24 36c-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"
+                        fill="#FFC107"
+                      />
+                      <path
+                        d="M6.306 14.691l6.571 4.819C14.655 15.108 19.001 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"
+                        fill="#FF3D00"
+                      />
+                      <path
+                        d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.311 0-9.821-3.317-11.504-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"
+                        fill="#4CAF50"
+                      />
+                      <path
+                        d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571l6.19 5.238C42.021 35.056 44 29.867 44 24c0-1.341-.138-2.65-.389-3.917z"
+                        fill="#1976D2"
+                      />
+                    </svg>
+                  )}
+                  <span>
+                    {googleLoading
+                      ? "Connecting to Google..."
+                      : mode === "signup"
+                      ? "Sign up with Google"
+                      : "Continue with Google"}
+                  </span>
+                </button>
+
+                <div className="relative flex items-center gap-3">
+                  <div className="flex-1 h-px bg-line" />
+                  <span className="text-[11px] font-bold text-ink-secondary uppercase tracking-wider">
+                    or use Gmail / Email &amp; Password
+                  </span>
+                  <div className="flex-1 h-px bg-line" />
+                </div>
+              </>
+            )}
+
+            {/* Alerts */}
+            {error && (
+              <div className="p-3 rounded-xl bg-accent-red-light border border-accent-red/25 flex items-start gap-2 text-xs text-accent-red font-medium">
+                <ErrorOutlineIcon sx={{ fontSize: 17 }} className="shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {notice && (
+              <div className="p-3 rounded-xl bg-primary-tint border border-primary/25 flex items-start gap-2 text-xs text-primary font-semibold">
+                <CheckCircleIcon sx={{ fontSize: 17 }} className="shrink-0 mt-0.5" />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            {/* Email / Gmail & Password Form */}
+            <form onSubmit={handleEmailAuthSubmit} className="space-y-4">
+              {mode === "signup" && (
+                <div>
+                  <label
+                    htmlFor="auth-name"
+                    className="block text-xs font-bold text-ink mb-1.5"
+                  >
+                    Full Name
+                  </label>
+                  <div className="relative">
+                    <PersonIcon
+                      sx={{ fontSize: 18 }}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-secondary"
+                    />
+                    <input
+                      id="auth-name"
+                      type="text"
+                      autoComplete="name"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="e.g. Amit Sharma"
+                      className="w-full h-11 pl-10 pr-4 text-sm bg-canvas text-ink placeholder:text-ink-secondary border border-line rounded-xl focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="auth-email"
+                  className="block text-xs font-bold text-ink mb-1.5"
+                >
+                  Gmail / Email Address
+                </label>
+                <div className="relative">
+                  <EmailIcon
+                    sx={{ fontSize: 18 }}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-secondary"
+                  />
+                  <input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError("");
+                    }}
+                    placeholder="you@gmail.com"
+                    className="w-full h-11 pl-10 pr-4 text-sm bg-canvas text-ink placeholder:text-ink-secondary border border-line rounded-xl focus:outline-none focus:border-primary"
                   />
                 </div>
-                {error && <p className="text-xs text-accent-red font-medium">{error}</p>}
               </div>
 
-              <Button fullWidth size="lg" loading={isLoading} onClick={handleSendOTP}
-                leftIcon={<PhoneIcon style={{ fontSize: 18 }} />}>
-                Send OTP
-              </Button>
-
-              <p className="text-xs text-text-muted text-center">
-                By continuing, you agree to our{" "}
-                <Link href="/terms" className="text-accent-indigo hover:underline">Terms</Link> and{" "}
-                <Link href="/privacy" className="text-accent-indigo hover:underline">Privacy Policy</Link>.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-5">
-              <button onClick={() => { setStep("phone"); setDigits(["", "", "", "", "", ""]); }} className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary transition-colors -mt-1 mb-2">
-                <ArrowBackIcon style={{ fontSize: 18 }} /> Change Number
-              </button>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold text-text-primary">Enter 6-digit OTP</label>
-                <div className="flex gap-2 justify-center py-2" onPaste={handlePaste}>
-                  {digits.map((d, i) => (
-                    <input
-                      key={i}
-                      ref={(el) => { refs.current[i] = el; }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={d}
-                      onChange={(e) => handleDigit(i, e.target.value)}
-                      onKeyDown={(e) => handleKeyDown(i, e)}
-                      className="w-11 h-12 text-center text-lg font-black border-2 border-brand-border rounded-xl focus:outline-none focus:border-accent-indigo focus:ring-2 focus:ring-accent-indigo-light transition-all"
+              {mode !== "reset" && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="auth-password"
+                      className="text-xs font-bold text-ink"
+                    >
+                      Password
+                    </label>
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode("reset")}
+                        className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <LockIcon
+                      sx={{ fontSize: 18 }}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-secondary"
                     />
-                  ))}
+                    <input
+                      id="auth-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={
+                        mode === "signup" ? "new-password" : "current-password"
+                      }
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setError("");
+                      }}
+                      placeholder={
+                        mode === "signup"
+                          ? "Create password (min 6 chars)"
+                          : "Enter your password"
+                      }
+                      className="w-full h-11 pl-10 pr-11 text-sm bg-canvas text-ink placeholder:text-ink-secondary border border-line rounded-xl focus:outline-none focus:border-primary"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-ink-secondary hover:text-ink cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <VisibilityOffIcon sx={{ fontSize: 18 }} />
+                      ) : (
+                        <VisibilityIcon sx={{ fontSize: 18 }} />
+                      )}
+                    </button>
+                  </div>
                 </div>
-                {error && <p className="text-xs text-accent-red font-medium text-center">{error}</p>}
-              </div>
+              )}
 
-              <Button fullWidth size="lg" loading={isLoading} onClick={handleVerifyOTP}
-                leftIcon={<LockIcon style={{ fontSize: 18 }} />}>
-                Verify & Login
-              </Button>
+              {mode === "signup" && (
+                <div>
+                  <label
+                    htmlFor="auth-confirm-password"
+                    className="block text-xs font-bold text-ink mb-1.5"
+                  >
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <LockIcon
+                      sx={{ fontSize: 18 }}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-secondary"
+                    />
+                    <input
+                      id="auth-confirm-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        setError("");
+                      }}
+                      placeholder="Re-enter password"
+                      className="w-full h-11 pl-10 pr-4 text-sm bg-canvas text-ink placeholder:text-ink-secondary border border-line rounded-xl focus:outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+              )}
 
-              <div className="text-center">
-                <p className="text-xs text-text-muted">Didn&apos;t receive OTP?</p>
-                {resendTimer > 0 ? (
-                  <p className="text-xs font-semibold text-text-muted mt-0.5">Resend in {resendTimer}s</p>
-                ) : (
-                  <button onClick={handleSendOTP} className="text-xs font-semibold text-accent-indigo hover:underline mt-0.5">
-                    Resend OTP
-                  </button>
+              <button
+                type="submit"
+                disabled={anyBusy}
+                className="w-full h-12 rounded-xl bg-primary-cta hover:bg-primary-deep text-white font-bold text-sm shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {formLoading && (
+                  <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                 )}
-              </div>
-            </div>
-          )}
-        </div>
+                <span>
+                  {formLoading
+                    ? mode === "signup"
+                      ? "Creating Account..."
+                      : mode === "reset"
+                      ? "Sending Reset Link..."
+                      : "Signing In..."
+                    : mode === "signup"
+                    ? "Create Account & Continue"
+                    : mode === "reset"
+                    ? "Send Password Reset Link"
+                    : "Sign In with Email"}
+                </span>
+              </button>
+            </form>
 
-        <p className="text-center text-xs text-text-muted mt-6">
-          Want to join as a technician?{" "}
-          <Link href="/worker/register" className="font-semibold text-accent-emerald hover:underline">
-            Register as Pro
-          </Link>
-        </p>
+            <p className="text-[11px] text-ink-secondary text-center">
+              By continuing, you agree to Homies&apos;{" "}
+              <Link href="/terms" className="text-primary font-semibold hover:underline">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="text-primary font-semibold hover:underline">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          </div>
 
-        <p className="text-center text-xs text-text-muted mt-2">
-          Admin?{" "}
-          <Link href="/auth/admin" className="font-semibold text-indigo-600 hover:underline">
-            Admin Login →
-          </Link>
-        </p>
+          {/* Join as Technician Partner CTA */}
+          <div className="pt-5 mt-6 border-t border-line flex items-center justify-center text-xs">
+            <Link
+              href="/worker/register"
+              className="inline-flex items-center gap-1.5 font-bold text-primary hover:underline"
+            >
+              <EngineeringIcon sx={{ fontSize: 16 }} />
+              Join as Technician Partner
+            </Link>
+          </div>
       </div>
     </div>
   );

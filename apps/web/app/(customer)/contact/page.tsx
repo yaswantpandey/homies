@@ -25,10 +25,10 @@ export default function ContactPage() {
   return (
     <div className="min-h-screen bg-brand-bg">
       {/* Hero Header */}
-      <section className="bg-brand-black text-white py-14 px-4 sm:px-6 border-b border-gray-800 text-center relative overflow-hidden">
+      <section className="bg-[#101A20] text-white py-14 px-4 sm:px-6 border-b border-[#31434C] text-center relative overflow-hidden">
         <div className="max-w-4xl mx-auto space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-emerald-500/20 text-emerald-300 text-xs font-bold rounded-full border border-emerald-500/30">
-            <SupportAgentIcon style={{ fontSize: 16 }} /> 24/7 Customer Support
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-[#0F766E]/25 text-[#2DD4BF] text-xs font-bold rounded-full border border-[#2DD4BF]/30">
+            <SupportAgentIcon style={{ fontSize: 16 }} /> Prayagraj Support · 7 AM – 10 PM
           </span>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
             We&apos;re Here to Help You
@@ -49,8 +49,10 @@ export default function ContactPage() {
               <PhoneIcon />
             </div>
             <h3 className="text-xs font-bold text-text-muted uppercase">Phone Helpline</h3>
-            <p className="text-sm font-extrabold text-text-primary">+91 98765 43210</p>
-            <p className="text-[11px] text-text-muted">Toll-Free · 8:00 AM – 9:00 PM</p>
+            <a href="tel:+919198065478" className="block text-sm font-extrabold text-text-primary hover:text-fk-blue hover:underline">
+              +91 91980 65478
+            </a>
+            <p className="text-[11px] text-text-muted">Helpdesk · 8:00 AM – 9:00 PM</p>
           </div>
 
           <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-2">
@@ -58,7 +60,9 @@ export default function ContactPage() {
               <EmailIcon />
             </div>
             <h3 className="text-xs font-bold text-text-muted uppercase">Email Support</h3>
-            <p className="text-sm font-extrabold text-text-primary">support@homiesapp.in</p>
+            <a href="mailto:rayaraservices@gmail.com" className="block text-sm font-extrabold text-text-primary hover:text-fk-blue hover:underline break-all">
+              rayaraservices@gmail.com
+            </a>
             <p className="text-[11px] text-text-muted">Average response: &lt; 2 hours</p>
           </div>
 
@@ -75,9 +79,9 @@ export default function ContactPage() {
             <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
               <AccessTimeIcon />
             </div>
-            <h3 className="text-xs font-bold text-text-muted uppercase">Emergency Dispatch</h3>
-            <p className="text-sm font-extrabold text-emerald-600">24/7 Priority SLA</p>
-            <p className="text-[11px] text-text-muted">For Family Care Plus members</p>
+            <h3 className="text-xs font-bold text-text-muted uppercase">Priority Scheduling</h3>
+            <p className="text-sm font-extrabold text-primary">Priority Member Desk</p>
+            <p className="text-[11px] text-text-muted">For Family Care Plus members (7 AM – 10 PM)</p>
           </div>
         </section>
 
@@ -123,7 +127,7 @@ export default function ContactPage() {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98765 43210"
+                      placeholder="10-digit mobile or +91..."
                       className="w-full px-3.5 py-2.5 text-xs border border-brand-border rounded-xl font-medium outline-none focus:border-brand-black"
                       required
                     />

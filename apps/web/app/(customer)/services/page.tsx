@@ -2,9 +2,11 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { CATEGORIES, SERVICES } from "@/lib/constants";
+import { useLiveCatalog } from "@/lib/use-catalog";
+import { useWindowedList } from "@/lib/use-windowed-list";
 import { ServiceCard } from "@/components/services/ServiceCard";
 import { CartSummary } from "@/components/services/CartSummary";
+import { ServiceDirectorySection } from "@/components/services/ServiceDirectorySection";
 import { MembershipTeaser } from "@/components/home/MembershipTeaser";
 import type { ServiceCategory } from "@/lib/types";
 import SearchIcon from "@mui/icons-material/Search";
@@ -14,23 +16,32 @@ import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
+import AppsIcon from "@mui/icons-material/Apps";
+import SearchOffIcon from "@mui/icons-material/SearchOff";
 import { clsx } from "clsx";
+import { useUIStore } from "@/lib/store";
 
 export default function ServicesMainPage() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | "all">("all");
+  const { searchQuery, setSearchQuery } = useUIStore();
+  const { services, categories } = useLiveCatalog();
+  const [selectedCategory, setSelectedCategory] = useState<ServiceCategory | string>("all");
   const [sortBy, setSortBy] = useState<"popular" | "rating" | "price_asc" | "price_desc">("popular");
   const [onlyDiscounted, setOnlyDiscounted] = useState(false);
+  const [priceRange, setPriceRange] = useState<"all" | "under500" | "mid" | "above1500">("all");
+  const [minRating, setMinRating] = useState(false);
+  const [expressOnly, setExpressOnly] = useState(false);
 
   // Filter & sort services
   const filteredServices = useMemo(() => {
-    return SERVICES.filter((service) => {
-      if (selectedCategory !== "all" && service.category !== selectedCategory) {
-        return false;
-      }
-      if (onlyDiscounted && !service.discountedPrice) {
-        return false;
-      }
+    return services.filter((service) => {
+      const price = service.discountedPrice ?? service.basePrice;
+      if (selectedCategory !== "all" && service.category !== selectedCategory) return false;
+      if (onlyDiscounted && !service.discountedPrice) return false;
+      if (priceRange === "under500" && price >= 500) return false;
+      if (priceRange === "mid" && (price < 500 || price > 1500)) return false;
+      if (priceRange === "above1500" && price <= 1500) return false;
+      if (minRating && service.rating < 4.85) return false;
+      if (expressOnly && service.duration > 45) return false;
       if (searchQuery.trim() !== "") {
         const query = searchQuery.toLowerCase();
         const matchesName = service.name.toLowerCase().includes(query);
@@ -52,48 +63,56 @@ export default function ServicesMainPage() {
       }
       return (b.isMostBooked ? 1 : 0) - (a.isMostBooked ? 1 : 0);
     });
-  }, [searchQuery, selectedCategory, sortBy, onlyDiscounted]);
+  }, [services, searchQuery, selectedCategory, sortBy, onlyDiscounted, priceRange, minRating, expressOnly]);
+
+  const {
+    containerRef: listRef,
+    visibleItems: windowedServices,
+    topPaddingPx,
+    bottomPaddingPx,
+  } = useWindowedList(filteredServices, { itemHeight: 168, columns: 1, overscanRows: 4, threshold: 24 });
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-fk-canvas">
       
-      {/* ─── High-Contrast Hero Header & Instant Search ───────────────────── */}
-      <section className="bg-slate-950 text-white py-10 px-4 sm:px-6 border-b border-slate-800">
+      {/* ─── Teal Subheader & Search ───────────────────── */}
+      <section className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] text-ink py-8 px-4 sm:px-6 border-b border-line">
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500/20 text-amber-300 text-xs font-bold rounded-full border border-amber-500/40">
+              <div className="flex items-center gap-2 mb-2.5">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-surface/85 border border-line text-primary text-xs font-bold rounded-full shadow-xs">
                   <LocationOnIcon style={{ fontSize: 14 }} /> Prayagraj, UP
                 </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500/20 text-emerald-300 text-xs font-semibold rounded-full border border-emerald-500/40">
-                  <VerifiedIcon style={{ fontSize: 13 }} /> 100% Verified Pros
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface/75 text-ink text-xs font-semibold rounded-full border border-line">
+                  <VerifiedIcon style={{ fontSize: 13 }} className="text-[#F4B544]" /> Verified Pros
                 </span>
               </div>
-              <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
                 Explore All Home Services
               </h1>
-              <p className="text-sm sm:text-base text-gray-300 mt-1 max-w-xl font-medium">
-                Upfront transparent prices, 30-day rework guarantee, and 45-min instant dispatch.
+              <p className="text-sm text-ink-secondary mt-1 max-w-xl">
+                Upfront transparent prices, 30-day rework guarantee, and local Prayagraj specialists.
               </p>
             </div>
 
             {/* Instant Search Bar */}
             <div className="w-full md:w-96">
               <div className="relative">
-                <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 text-primary" />
                 <input
                   id="service-search-input"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search fan repair, AC service, deep clean..."
-                  className="w-full pl-10 pr-4 py-3 bg-slate-900 text-white placeholder-gray-400 rounded-xl text-sm border-2 border-slate-700 focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/30 transition-all font-medium"
+                  className="w-full pl-10 pr-16 py-3 bg-surface text-ink placeholder:text-ink-secondary rounded-xl text-sm border border-line focus:outline-none focus:border-primary shadow-card font-medium"
                 />
                 {searchQuery && (
                   <button
+                    type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-300 hover:text-white bg-slate-800 rounded-full px-2.5 py-0.5"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-primary hover:underline bg-primary-tint rounded-lg px-2.5 py-1"
                   >
                     Clear
                   </button>
@@ -104,112 +123,112 @@ export default function ServicesMainPage() {
         </div>
       </section>
 
-      {/* ─── High-Contrast Category Selection Cards ─────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-4">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-black text-slate-900">Service Categories</h2>
-          <span className="text-xs font-bold text-slate-500">{CATEGORIES.length} categories available</span>
-        </div>
+      {/* ─── Category Strip ─────────────────────── */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-2">
+        <div className="bg-surface border border-line rounded-2xl p-4 shadow-card">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-bold text-ink">Service Categories</h2>
+            <span className="text-xs font-semibold text-ink-secondary">{categories.length} categories available</span>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-          {/* All Category Tile */}
-          <button
-            onClick={() => setSelectedCategory("all")}
-            className={clsx(
-              "p-3.5 rounded-2xl text-left border-2 transition-all flex flex-col justify-between group shadow-sm",
-              selectedCategory === "all"
-                ? "bg-slate-950 text-white border-slate-950 shadow-md scale-[1.02]"
-                : "bg-white border-slate-200 hover:border-slate-400 text-slate-900"
-            )}
-          >
-            <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-950 font-bold text-xs mb-2 group-hover:scale-110 transition-transform">
-              ✨
-            </div>
-            <div>
-              <p className="text-xs font-black leading-tight">All Services</p>
-              <p className={clsx("text-[10px] mt-0.5 font-bold", selectedCategory === "all" ? "text-amber-400" : "text-slate-500")}>
-                {SERVICES.length} items
-              </p>
-            </div>
-          </button>
-
-          {/* Individual Categories */}
-          {CATEGORIES.map((cat) => {
-            const count = SERVICES.filter((s) => s.category === cat.id).length;
-            const minPrice = Math.min(...SERVICES.filter((s) => s.category === cat.id).map((s) => s.discountedPrice ?? s.basePrice));
-            const isSelected = selectedCategory === cat.id;
-
-            return (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+            {/* All Category Tile */}
+            <button
+              type="button"
+              onClick={() => setSelectedCategory("all")}
+              className={clsx(
+                "p-3 rounded-xl text-left border transition-all flex flex-col justify-between group",
+                selectedCategory === "all"
+                  ? "bg-primary-cta text-white border-primary-cta shadow-xs"
+                  : "bg-elevated/50 border-line hover:border-primary text-ink"
+              )}
+            >
+              <div
                 className={clsx(
-                  "p-3.5 rounded-2xl text-left border-2 transition-all flex flex-col justify-between group relative overflow-hidden shadow-sm",
-                  isSelected
-                    ? "bg-slate-950 text-white border-slate-950 shadow-md scale-[1.02]"
-                    : "bg-white border-slate-200 hover:border-slate-400 text-slate-900"
+                  "w-8 h-8 rounded-lg flex items-center justify-center mb-2 transition-transform group-hover:scale-105",
+                  selectedCategory === "all" ? "bg-white/20 text-[#F4B544]" : "bg-primary-tint text-primary"
                 )}
               >
-                <div
-                  className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm mb-2 group-hover:scale-110 transition-transform"
-                  style={{ backgroundColor: isSelected ? "#334155" : cat.bgColor, color: isSelected ? "#FFF" : cat.color }}
+                <AppsIcon fontSize="small" />
+              </div>
+              <div>
+                <p className="text-xs font-bold leading-tight">All Services</p>
+                <p className={clsx("text-[10px] mt-0.5 font-semibold", selectedCategory === "all" ? "text-white/85" : "text-ink-secondary")}>
+                  {services.length} items
+                </p>
+              </div>
+            </button>
+
+            {/* Individual Categories */}
+            {categories.map((cat) => {
+              const catServices = services.filter((s) => s.category === cat.id);
+              const count = catServices.length;
+              const minPrice =
+                count > 0
+                  ? Math.min(...catServices.map((s) => s.discountedPrice ?? s.basePrice))
+                  : 0;
+              const isSelected = selectedCategory === cat.id;
+
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className={clsx(
+                    "p-3 rounded-xl text-left border transition-all flex flex-col justify-between group relative overflow-hidden",
+                    isSelected
+                      ? "bg-primary-cta text-white border-primary-cta shadow-xs"
+                      : "bg-elevated/50 border-line hover:border-primary text-ink"
+                  )}
                 >
-                  {cat.label[0]}
-                </div>
-                <div>
-                  <p className="text-xs font-black leading-tight">{cat.label}</p>
-                  <p className={clsx("text-[10px] mt-0.5 font-bold", isSelected ? "text-amber-400" : "text-slate-500")}>
-                    ₹{minPrice}+ · {count} items
-                  </p>
-                </div>
-              </button>
-            );
-          })}
+                  <div
+                    className={clsx(
+                      "w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm mb-2 group-hover:scale-105 transition-transform",
+                      isSelected ? "bg-white/20 text-[#F4B544]" : "bg-primary-tint text-primary"
+                    )}
+                  >
+                    {cat.label[0]}
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold leading-tight">{cat.label}</p>
+                    <p className={clsx("text-[10px] mt-0.5 font-semibold", isSelected ? "text-white/85" : "text-primary")}>
+                      ₹{minPrice}+ · {count} items
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
       {/* ─── Main Content Layout ────────────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+      <section className="max-w-7xl mx-auto px-0 sm:px-6 pt-0 sm:py-4 pb-32 md:pb-8">
         <div className="flex gap-6">
           {/* Main Service List Area */}
-          <main className="flex-1 min-w-0">
-            {/* High-Contrast Filter & Sort Control Bar */}
-            <div className="bg-white border-2 border-slate-200 rounded-2xl px-5 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-              {/* Category & Count Info */}
-              <div className="flex items-center gap-2.5">
-                <FilterListIcon fontSize="small" className="text-indigo-600" />
-                <span className="text-sm font-black text-slate-900">
-                  {selectedCategory === "all" ? "All Services" : CATEGORIES.find((c) => c.id === selectedCategory)?.label}
-                </span>
-                <span className="px-2.5 py-0.5 bg-slate-100 text-slate-800 text-xs font-extrabold rounded-full border border-slate-200">
-                  {filteredServices.length} options
-                </span>
-              </div>
-
-              {/* Quick Filter Controls */}
-              <div className="flex items-center gap-3">
-                {/* Discounted only toggle */}
-                <button
-                  onClick={() => setOnlyDiscounted(!onlyDiscounted)}
-                  className={clsx(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border-2 transition-all",
-                    onlyDiscounted
-                      ? "bg-rose-50 text-rose-700 border-rose-400"
-                      : "bg-white border-slate-200 text-slate-700 hover:border-slate-400"
-                  )}
-                >
-                  <LocalOfferIcon style={{ fontSize: 13 }} />
-                  Special Offers
-                </button>
+          <div className="flex-1 min-w-0">
+            {/* Filter & Sort Control Bar */}
+            <div className="bg-white border-b sm:border border-fk-border rounded-none sm:rounded-xl px-3.5 sm:px-5 py-3 mb-0 sm:mb-4 space-y-3 sm:shadow-card">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Category & Count Info */}
+                <div className="flex items-center gap-2.5">
+                  <FilterListIcon fontSize="small" className="text-fk-blue" />
+                  <span className="text-sm font-black text-text-primary">
+                    {selectedCategory === "all" ? "All Services" : categories.find((c) => c.id === selectedCategory)?.label}
+                  </span>
+                  <span className="px-2.5 py-0.5 bg-fk-blue-light text-fk-blue text-xs font-extrabold rounded-md">
+                    {filteredServices.length} options
+                  </span>
+                </div>
 
                 {/* Sort Dropdown */}
-                <div className="flex items-center gap-1.5 bg-slate-100 border-2 border-slate-200 rounded-xl px-3 py-1">
-                  <SortIcon fontSize="small" className="text-slate-500" />
+                <div className="flex items-center gap-1.5 bg-fk-canvas border border-fk-border rounded-lg px-3 py-1">
+                  <SortIcon fontSize="small" className="text-fk-blue" />
                   <select
                     id="service-sort-select"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                    className="text-xs font-extrabold text-slate-900 bg-transparent outline-none cursor-pointer py-0.5"
+                    className="text-xs font-extrabold text-text-primary bg-transparent outline-none cursor-pointer py-0.5"
                   >
                     <option value="popular">Most Popular</option>
                     <option value="rating">Highest Rated</option>
@@ -218,22 +237,89 @@ export default function ServicesMainPage() {
                   </select>
                 </div>
               </div>
+
+              {/* Flipkart Faceted Filter Pills */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-fk-border">
+                <button
+                  onClick={() => setOnlyDiscounted(!onlyDiscounted)}
+                  className={clsx(
+                    "flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border transition-all",
+                    onlyDiscounted
+                      ? "bg-fk-green text-white border-fk-green"
+                      : "bg-fk-canvas border-fk-border text-text-secondary hover:border-fk-blue"
+                  )}
+                >
+                  <LocalOfferIcon style={{ fontSize: 12 }} /> Deal Offers
+                </button>
+                {([
+                  { id: "under500", label: "Under ₹500" },
+                  { id: "mid", label: "₹500 – ₹1,500" },
+                  { id: "above1500", label: "₹1,500+" },
+                ] as const).map((tier) => (
+                  <button
+                    key={tier.id}
+                    onClick={() => setPriceRange(priceRange === tier.id ? "all" : tier.id)}
+                    className={clsx(
+                      "px-2.5 py-1 rounded-full text-xs font-bold border transition-all",
+                      priceRange === tier.id
+                        ? "bg-fk-blue text-white border-fk-blue"
+                        : "bg-fk-canvas border-fk-border text-text-secondary hover:border-fk-blue"
+                    )}
+                  >
+                    {tier.label}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setMinRating(!minRating)}
+                  className={clsx(
+                    "px-2.5 py-1 rounded-full text-xs font-bold border transition-all",
+                    minRating
+                      ? "bg-fk-blue text-white border-fk-blue"
+                      : "bg-fk-canvas border-fk-border text-text-secondary hover:border-fk-blue"
+                  )}
+                >
+                  4.85★ &amp; above
+                </button>
+                <button
+                  onClick={() => setExpressOnly(!expressOnly)}
+                  className={clsx(
+                    "px-2.5 py-1 rounded-full text-xs font-bold border transition-all",
+                    expressOnly
+                      ? "bg-fk-blue text-white border-fk-blue"
+                      : "bg-fk-canvas border-fk-border text-text-secondary hover:border-fk-blue"
+                  )}
+                >
+                  Express ≤45m
+                </button>
+                {(onlyDiscounted || priceRange !== "all" || minRating || expressOnly) && (
+                  <button
+                    onClick={() => { setOnlyDiscounted(false); setPriceRange("all"); setMinRating(false); setExpressOnly(false); }}
+                    className="ml-auto text-xs font-extrabold text-fk-coral hover:underline"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Service Cards Grid / List */}
             {filteredServices.length > 0 ? (
-              <div className="space-y-4">
-                {filteredServices.map((service) => (
+              <div
+                ref={listRef}
+                className="sm:space-y-3.5"
+                style={{ paddingTop: topPaddingPx, paddingBottom: bottomPaddingPx }}
+              >
+                {windowedServices.map((service) => (
                   <ServiceCard key={service.id} service={service} />
                 ))}
               </div>
             ) : (
-              <div className="bg-white border-2 border-slate-200 rounded-2xl p-12 text-center shadow-sm">
-                <div className="w-14 h-14 bg-slate-100 border border-slate-200 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">
-                  🔍
+              <div className="bg-white border-b sm:border border-fk-border rounded-none sm:rounded-xl p-8 sm:p-12 text-center sm:shadow-card">
+                <div className="w-14 h-14 bg-fk-blue-light text-fk-blue rounded-full flex items-center justify-center mx-auto mb-3">
+                  <SearchOffIcon fontSize="large" />
                 </div>
-                <h3 className="text-base font-black text-slate-900">No matching services found</h3>
-                <p className="text-xs font-medium text-slate-500 mt-1 max-w-sm mx-auto">
+                <h3 className="text-base font-black text-text-primary">No matching services found</h3>
+                <p className="text-xs font-medium text-text-muted mt-1 max-w-sm mx-auto">
                   We couldn&apos;t find any service matching &quot;{searchQuery}&quot;. Try resetting filters or search query.
                 </p>
                 <button
@@ -242,7 +328,7 @@ export default function ServicesMainPage() {
                     setSelectedCategory("all");
                     setOnlyDiscounted(false);
                   }}
-                  className="mt-4 px-5 py-2.5 bg-slate-950 text-white rounded-xl text-xs font-black hover:bg-slate-800 transition-all shadow-md"
+                  className="mt-4 px-5 py-2.5 bg-fk-blue text-white rounded-lg text-xs font-black hover:bg-fk-blue-dark transition-all shadow-sm"
                 >
                   Reset All Filters
                 </button>
@@ -251,31 +337,31 @@ export default function ServicesMainPage() {
 
             {/* Category Deep-Dive Teasers */}
             {selectedCategory === "all" && !searchQuery && (
-              <div className="mt-12 space-y-6">
-                <div className="border-t-2 border-slate-200 pt-8">
-                  <h3 className="text-lg font-black text-slate-900 mb-4">Browse Dedicated Category Pages</h3>
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {CATEGORIES.map((cat) => (
+              <div className="mt-10 space-y-6">
+                <div className="bg-white border border-fk-border rounded-xl p-5 shadow-card">
+                  <h3 className="text-base font-black text-text-primary mb-4">Browse Dedicated Category Pages</h3>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    {categories.map((cat) => (
                       <Link
                         key={cat.id}
                         href={`/services/${cat.id}`}
-                        className="p-4 bg-white border-2 border-slate-200 rounded-2xl hover:border-indigo-600 hover:shadow-md transition-all group flex items-center justify-between shadow-sm"
+                        className="p-4 bg-fk-canvas/50 border border-fk-border rounded-xl hover:border-fk-blue hover:bg-white hover:shadow-card transition-all group flex items-center justify-between"
                       >
                         <div className="flex items-center gap-3">
                           <div
-                            className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-base"
+                            className="w-10 h-10 rounded-lg flex items-center justify-center font-black text-base"
                             style={{ backgroundColor: cat.bgColor, color: cat.color }}
                           >
                             {cat.label[0]}
                           </div>
                           <div>
-                            <h4 className="text-sm font-black text-slate-900 group-hover:text-indigo-600 transition-colors">
+                            <h4 className="text-sm font-black text-text-primary group-hover:text-fk-blue transition-colors">
                               {cat.label} Page
                             </h4>
-                            <p className="text-[11px] text-slate-500 font-medium">{cat.subcategories.slice(0, 2).join(", ")}...</p>
+                            <p className="text-[11px] text-text-muted font-medium">{cat.subcategories.slice(0, 2).join(", ")}...</p>
                           </div>
                         </div>
-                        <ArrowForwardIcon fontSize="small" className="text-slate-400 group-hover:text-slate-900 transition-colors" />
+                        <ArrowForwardIcon fontSize="small" className="text-text-muted group-hover:text-fk-blue transition-colors" />
                       </Link>
                     ))}
                   </div>
@@ -286,7 +372,7 @@ export default function ServicesMainPage() {
                 </div>
               </div>
             )}
-          </main>
+          </div>
 
           {/* Sticky Cart Summary Sidebar */}
           <aside className="hidden xl:block w-80 flex-shrink-0 sticky top-28 self-start">
@@ -294,6 +380,8 @@ export default function ServicesMainPage() {
           </aside>
         </div>
       </section>
+
+      <ServiceDirectorySection />
     </div>
   );
 }

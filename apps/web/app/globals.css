@@ -1,22 +1,45 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&family=Inter:wght@300;400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --font-plus-jakarta: 'Plus Jakarta Sans', sans-serif;
-  --font-inter: 'Inter', sans-serif;
+  color-scheme: light;
+  --homies-primary: 15 118 110;       /* #0F766E */
+  --homies-primary-deep: 17 94 89;    /* #115E59 */
+  --homies-primary-tint: 230 244 241; /* #E6F4F1 */
+  --homies-cta: 15 118 110;           /* #0F766E */
+  --homies-accent: 244 181 68;        /* #F4B544 */
+  --homies-bg: 247 248 246;           /* #F7F8F6 */
+  --homies-surface: 255 255 255;      /* #FFFFFF */
+  --homies-elevated: 240 245 243;     /* #F0F5F3 */
+  --homies-border: 226 232 231;       /* #E2E8E7 */
+  --homies-text: 23 43 58;            /* #172B3A */
+  --homies-text-sec: 71 85 105;       /* #475569 — 7.06:1 sunlight contrast */
+  --homies-success: 22 131 93;        /* #16835D */
+  --homies-warning: 168 102 18;       /* #A86612 */
+  --homies-error: 180 35 24;          /* #B42318 */
+  --homies-amber-tint: 254 247 230;   /* #FEF7E6 */
+  --homies-error-tint: 254 242 242;   /* #FEF2F2 */
+}
 
-  /* Brand Colors */
-  --color-bg: #F9FAFB;
-  --color-border: #E5E7EB;
-  --color-brand-black: #0F172A;
-  --color-text-primary: #111827;
-  --color-text-secondary: #4B5563;
-  --color-text-muted: #9CA3AF;
-  --color-emerald: #059669;
-  --color-indigo: #4F46E5;
+html.dark {
+  color-scheme: dark;
+  --homies-primary: 45 212 191;       /* #2DD4BF */
+  --homies-primary-deep: 19 78 74;    /* #134E4A */
+  --homies-primary-tint: 22 48 54;    /* #163036 */
+  --homies-cta: 15 118 110;           /* #0F766E crisp white text contrast on CTAs */
+  --homies-accent: 244 181 68;        /* #F4B544 */
+  --homies-bg: 16 26 32;              /* #101A20 */
+  --homies-surface: 25 38 46;         /* #19262E */
+  --homies-elevated: 34 50 59;        /* #22323B */
+  --homies-border: 49 67 76;          /* #31434C */
+  --homies-text: 242 246 247;         /* #F2F6F7 */
+  --homies-text-sec: 169 186 195;     /* #A9BAC3 */
+  --homies-success: 74 222 128;       /* #4ADE80 */
+  --homies-warning: 251 191 36;       /* #FBBF24 */
+  --homies-error: 248 113 113;        /* #F87171 */
+  --homies-amber-tint: 49 38 18;      /* #312612 */
+  --homies-error-tint: 58 24 28;      /* #3A181C */
 }
 
 * {
@@ -32,27 +55,62 @@ html {
 }
 
 body {
-  font-family: var(--font-plus-jakarta);
-  background-color: #FFFFFF;
-  color: var(--color-text-primary);
-  line-height: 1.6;
+  font-family: var(--font-inter), var(--font-manrope), system-ui, sans-serif;
+  background-color: rgb(var(--homies-bg));
+  color: rgb(var(--homies-text));
+  line-height: 1.55;
+  transition: background-color 180ms ease-out, color 180ms ease-out;
 }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #F3F4F6; }
-::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+::-webkit-scrollbar-track { background: rgb(var(--homies-bg)); }
+::-webkit-scrollbar-thumb { background: rgb(var(--homies-border)); border-radius: 99px; }
 
 /* Hide scrollbar for horizontal carousels */
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.scrollbar-hide,
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-/* Focus Ring */
+/* Accessible Focus Ring & Instant Press Feedback */
 *:focus-visible {
-  outline: 2px solid #4F46E5;
+  outline: 2px solid rgb(var(--homies-primary));
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+
+button,
+[role="button"] {
+  transition: transform 120ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out, opacity 150ms ease-out;
+}
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.98);
+}
+
+/* Dark-mode surface safeguards for secondary routes */
+html.dark body .bg-white {
+  background-color: rgb(var(--homies-surface));
+}
+html.dark body .border-slate-200,
+html.dark body .border-gray-200,
+html.dark body .border-slate-100 {
+  border-color: rgb(var(--homies-border));
+}
+html.dark body .bg-slate-50,
+html.dark body .bg-gray-50 {
+  background-color: rgb(var(--homies-elevated));
+}
+html.dark body .text-slate-950,
+html.dark body .text-slate-900,
+html.dark body .text-gray-900 {
+  color: rgb(var(--homies-text));
+}
+html.dark body .text-slate-700,
+html.dark body .text-slate-600,
+html.dark body .text-slate-500 {
+  color: rgb(var(--homies-text-sec));
 }
 
 /* Utility */
@@ -72,31 +130,9 @@ body {
 
 /* OTP Input */
 .otp-input {
-  @apply w-14 h-14 text-center text-2xl font-bold border-2 border-brand-border rounded-xl
-         focus:border-accent-indigo focus:ring-4 focus:ring-accent-indigo-light
-         outline-none transition-all duration-200 bg-white text-text-primary;
-}
-
-/* Status Badge Variants */
-.badge-confirmed  { @apply bg-blue-100   text-blue-700; }
-.badge-assigned   { @apply bg-purple-100 text-purple-700; }
-.badge-onway      { @apply bg-amber-100  text-amber-700; }
-.badge-started    { @apply bg-emerald-100 text-emerald-700; }
-.badge-completed  { @apply bg-green-100  text-green-800; }
-.badge-settled    { @apply bg-gray-100   text-gray-600; }
-
-/* Gradient Utilities */
-.gradient-hero {
-  background: linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0F2A1A 100%);
-}
-
-.gradient-card {
-  background: linear-gradient(135deg, #F9FAFB 0%, #FFFFFF 100%);
-}
-
-/* Service Card Quantity Counter */
-.qty-counter {
-  @apply flex items-center gap-2 bg-accent-indigo text-white rounded-lg px-1 py-0.5;
+  @apply w-14 h-14 text-center text-2xl font-bold border-2 border-line rounded-xl
+         focus:border-primary focus:ring-4 focus:ring-primary-tint
+         outline-none transition-all duration-200 bg-surface text-ink;
 }
 
 /* Skeleton Loading */
@@ -106,44 +142,22 @@ body {
 }
 
 .skeleton {
-  background: linear-gradient(to right, #F3F4F6 8%, #E5E7EB 18%, #F3F4F6 33%);
+  background: linear-gradient(
+    to right,
+    rgb(var(--homies-elevated)) 8%,
+    rgb(var(--homies-border)) 18%,
+    rgb(var(--homies-elevated)) 33%
+  );
   background-size: 800px 104px;
   animation: shimmer 1.5s infinite linear;
-  border-radius: 8px;
+  border-radius: 12px;
 }
 
-/* Background Marquee for Trending Jobs */
-@keyframes marquee {
-  0% { transform: translateX(0%); }
-  100% { transform: translateX(-50%); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-
-@keyframes marquee-reverse {
-  0% { transform: translateX(-50%); }
-  100% { transform: translateX(0%); }
-}
-
-.animate-marquee {
-  display: flex;
-  width: max-content;
-  animation: marquee 35s linear infinite;
-}
-
-.animate-marquee-slow {
-  display: flex;
-  width: max-content;
-  animation: marquee 50s linear infinite;
-}
-
-.animate-marquee-reverse {
-  display: flex;
-  width: max-content;
-  animation: marquee-reverse 45s linear infinite;
-}
-
-.animate-marquee:hover,
-.animate-marquee-slow:hover,
-.animate-marquee-reverse:hover {
-  animation-play-state: paused;
-}
-

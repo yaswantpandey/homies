@@ -112,7 +112,7 @@ export const CATEGORIES: {
   },
 ];
 
-// ─── Service Catalog (Mock Data) ───────────────────────────────────────────
+// ─── Service Catalog ───────────────────────────────────────────────────────
 
 export const SERVICES: Service[] = [
   // Electrical
@@ -219,7 +219,7 @@ export const MEMBERSHIP_DISCOUNT: Record<string, number> = {
 };
 
 // ─── App City Config ───────────────────────────────────────────────────────
-// HomiesApp currently serves Prayagraj, Uttar Pradesh only.
+// Homies currently serves Prayagraj, Uttar Pradesh only.
 
 export const CITY_CONFIG = {
   city:  "Prayagraj",
@@ -229,7 +229,7 @@ export const CITY_CONFIG = {
 };
 
 // ─── Prayagraj Service Areas ───────────────────────────────────────────────
-// All active localities/areas where HomiesApp provides services in Prayagraj.
+// All active localities/areas where Homies provides services in Prayagraj.
 
 export const METRO_CITIES = [
   { city: "Civil Lines",       pincode: "211001" },

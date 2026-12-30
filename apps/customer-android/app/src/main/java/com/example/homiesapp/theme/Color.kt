@@ -2,58 +2,82 @@ package com.example.homiesapp.theme
 
 import androidx.compose.ui.graphics.Color
 
-// ─── HomiesApp Brand Palette ──────────────────────────────────────────────
-// Mirrors the web app design system (globals.css / tailwind.config.ts)
+// ─── Homies Canonical Teal & Warm Ivory Palette (Light & Dark) ─────────────
+val HomiesTeal         = Color(0xFF0F766E) // Primary Light
+val HomiesTealDeep     = Color(0xFF115E59) // Primary Deep Light
+val HomiesTealTint     = Color(0xFFE6F4F1) // Primary Soft Container Light
+val HomiesTealMint     = Color(0xFF2DD4BF) // Primary Dark Theme
+val HomiesTealDarkDeep = Color(0xFF134E4A) // Primary Container Dark Theme
+val HomiesAmber        = Color(0xFFF4B544) // Trust Stars & Highlights
+val HomiesAmberLight   = Color(0xFFFEF7E6)
 
-// Dark / Brand
-val BrandBlack      = Color(0xFF0F172A) // slate-950
-val BrandBlack2     = Color(0xFF1E293B) // slate-800
-val BrandSurface    = Color(0xFFF9FAFB) // gray-50
-val BrandBorder     = Color(0xFFE5E7EB) // gray-200
+val CanvasLight        = Color(0xFFF7F8F6) // Warm Ivory Background
+val SurfaceLight       = Color(0xFFFFFFFF)
+val ElevatedLight      = Color(0xFFF0F5F3)
+val BorderLight        = Color(0xFFE2E8E7)
+val TextPrimaryLight   = Color(0xFF172B3A)
+val TextSecondaryLight = Color(0xFF475569) // 7.06:1 contrast on CanvasLight for sunlight legibility
 
-// Text
-val TextPrimary     = Color(0xFF111827) // gray-900
-val TextSecondary   = Color(0xFF4B5563) // gray-600
-val TextMuted       = Color(0xFF9CA3AF) // gray-400
+val CanvasDark         = Color(0xFF101A20)
+val SurfaceDark        = Color(0xFF19262E)
+val ElevatedDark       = Color(0xFF22323B)
+val BorderDark         = Color(0xFF31434C)
+val TextPrimaryDark    = Color(0xFFF2F6F7)
+val TextSecondaryDark  = Color(0xFFA9BAC3)
 
-// Accent — Amber
-val AmberAccent     = Color(0xFFF59E0B) // amber-400
-val AmberDark       = Color(0xFFD97706) // amber-600
-val AmberLight      = Color(0xFFFEF3C7) // amber-100
+val SuccessGreen       = Color(0xFF16835D)
+val WarningAmber       = Color(0xFFA86612)
+val ErrorRed           = Color(0xFFB42318)
 
-// Accent — Emerald / Green
-val EmeraldAccent   = Color(0xFF059669) // emerald-600
-val EmeraldLight    = Color(0xFFD1FAE5) // emerald-100
-val EmeraldDark     = Color(0xFF065F46) // emerald-800
+// Backward-compatible named tokens referencing Homies Teal & Warm Ivory palette
+val BrandBlack         = HomiesTeal
+val BrandBlackDeep     = HomiesTealDeep
+val BrandCharcoal      = CanvasDark
+val BrandSurface       = CanvasLight
+val BrandBorder        = BorderLight
 
-// Accent — Indigo
-val IndigoAccent    = Color(0xFF4F46E5) // indigo-600
-val IndigoLight     = Color(0xFFEEF2FF) // indigo-50
+val FkBlue             = HomiesTeal
+val FkBlueDark         = HomiesTealDeep
+val FkBlueLight        = HomiesTealTint
+val FkYellow           = HomiesAmber
+val FkYellowDark       = Color(0xFFD99B26)
+val FkOrange           = HomiesAmber
+val FkCoral            = HomiesTeal
+val FkGreen            = SuccessGreen
+val FkGreenLight       = HomiesTealTint
+val FkCanvas           = CanvasLight
+val FkFooter           = CanvasDark
 
-// Category colours (matching CATEGORIES in constants.ts)
-val ColorElectrical = Color(0xFFF59E0B)
-val ColorPlumbing   = Color(0xFF3B82F6)
-val ColorCleaning   = Color(0xFF10B981)
-val ColorAppliances = Color(0xFF6366F1)
-val ColorCarpentry  = Color(0xFF92400E)
-val ColorPainting   = Color(0xFFEC4899)
-val ColorPestCtrl   = Color(0xFFEF4444)
+val TextPrimary        = TextPrimaryLight
+val TextSecondary      = TextSecondaryLight
+val TextMuted          = Color(0xFF475569)
 
-// Bg tints for category icons
-val BgElectrical    = Color(0xFFFEF3C7)
-val BgPlumbing      = Color(0xFFDBEAFE)
-val BgCleaning      = Color(0xFFD1FAE5)
-val BgAppliances    = Color(0xFFEEF2FF)
-val BgCarpentry     = Color(0xFFFEF3C7)
-val BgPainting      = Color(0xFFFCE7F3)
-val BgPestCtrl      = Color(0xFFFEE2E2)
+val IndigoAccent       = HomiesTeal
+val IndigoLight        = HomiesTealTint
+val EmeraldAccent      = SuccessGreen
+val EmeraldDark        = HomiesTealDeep
+val EmeraldLight       = HomiesTealTint
+val AmberAccent        = HomiesAmber
+val AmberDark          = WarningAmber
+val AmberLight         = HomiesAmberLight
+val SlateAccent        = Color(0xFF475569)
+val SlateLight         = ElevatedLight
+val CrimsonAccent      = ErrorRed
+val CrimsonLight       = Color(0xFFFEF2F2)
 
-// Status / Semantic
-val StatusBlue      = Color(0xFF3B82F6)
-val StatusPurple    = Color(0xFF8B5CF6)
-val StatusAmber     = Color(0xFFF59E0B)
-val StatusGreen     = Color(0xFF10B981)
-val StatusGray      = Color(0xFF6B7280)
+val White              = Color(0xFFFFFFFF)
+val Black              = Color(0xFF000000)
 
-val White           = Color(0xFFFFFFFF)
-val Black           = Color(0xFF000000)
+// Status badge colors
+val StatusConfirmedBg  = HomiesTealTint
+val StatusConfirmedFg  = HomiesTealDeep
+val StatusAssignedBg   = Color(0xFFE0F2FE)
+val StatusAssignedFg   = Color(0xFF0369A1)
+val StatusOnWayBg      = HomiesAmberLight
+val StatusOnWayFg      = WarningAmber
+val StatusStartedBg    = Color(0xFFD1FAE5)
+val StatusStartedFg    = SuccessGreen
+val StatusCompletedBg  = Color(0xFFDCFCE7)
+val StatusCompletedFg  = SuccessGreen
+val StatusSettledBg    = ElevatedLight
+val StatusSettledFg    = TextSecondaryLight

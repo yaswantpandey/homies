@@ -1,258 +1,727 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import SearchIcon from "@mui/icons-material/Search";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
-import FilterListIcon from "@mui/icons-material/FilterList";
 import CloseIcon from "@mui/icons-material/Close";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import PersonIcon from "@mui/icons-material/Person";
 import BuildIcon from "@mui/icons-material/Build";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import DownloadIcon from "@mui/icons-material/Download";
 import { clsx } from "clsx";
 
-const MOCK_BOOKINGS = [
-  { id: "BKG-001", customer: "Priya Sharma",  initials: "PS", worker: "Ramesh Kumar", service: "AC Service",         city: "Mumbai",    amount: 499,  status: "ON_THE_WAY",         scheduledAt: "2026-08-21 10:00", phone: "9876543210" },
-  { id: "BKG-002", customer: "Rahul Gupta",   initials: "RG", worker: "Suresh Patel", service: "Pipe Leakage",        city: "Delhi",     amount: 249,  status: "JOB_STARTED",        scheduledAt: "2026-08-21 11:30", phone: "9123456780" },
-  { id: "BKG-003", customer: "Ananya R.",     initials: "AR", worker: "Pending",      service: "Switchboard Repair",  city: "Bangalore", amount: 149,  status: "BOOKING_CONFIRMED",  scheduledAt: "2026-08-21 14:00", phone: "9987654321" },
-  { id: "BKG-004", customer: "Vijay Kumar",   initials: "VK", worker: "Mohan Singh",  service: "Deep Cleaning",       city: "Chennai",   amount: 1999, status: "JOB_COMPLETED",      scheduledAt: "2026-08-21 09:00", phone: "9001234567" },
-  { id: "BKG-005", customer: "Meera Singh",   initials: "MS", worker: "Kavya Nair",   service: "Fan Installation",    city: "Hyderabad", amount: 199,  status: "PAYMENT_SETTLED",    scheduledAt: "2026-08-21 08:00", phone: "9111223344" },
-  { id: "BKG-006", customer: "Amit Patel",    initials: "AP", worker: "Arjun Reddy",  service: "Door Repair",         city: "Pune",      amount: 249,  status: "TECHNICIAN_ASSIGNED",scheduledAt: "2026-08-21 15:00", phone: "9222334455" },
-  { id: "BKG-007", customer: "Deepa R.",      initials: "DR", worker: "Ramesh Kumar", service: "RO Service",          city: "Mumbai",    amount: 399,  status: "ON_THE_WAY",         scheduledAt: "2026-08-21 16:00", phone: "9333445566" },
-];
+import { adminRequest, useAdminData } from "@/lib/admin-client";
+import { BookingList, bookingRow } from "@/lib/admin-bookings";
+import { useWindowedList } from "@/lib/use-windowed-list";
+import { formatCsvCell } from "@/lib/security";
 
-const STATUSES = ["ALL", "BOOKING_CONFIRMED", "TECHNICIAN_ASSIGNED", "ON_THE_WAY", "JOB_STARTED", "JOB_COMPLETED", "PAYMENT_SETTLED"] as const;
+const STATUSES = [
+  "ALL",
+  "BOOKING_CONFIRMED",
+  "TECHNICIAN_ASSIGNED",
+  "ON_THE_WAY",
+  "JOB_STARTED",
+  "JOB_COMPLETED",
+  "PAYMENT_SETTLED",
+  "DISPUTE",
+] as const;
+
+const FILTER_PILL_STATUSES = [
+  "BOOKING_CONFIRMED",
+  "TECHNICIAN_ASSIGNED",
+  "ON_THE_WAY",
+  "JOB_STARTED",
+  "JOB_COMPLETED",
+  "PAYMENT_SETTLED",
+  "DISPUTE",
+] as const;
 
 const STATUS_STYLE: Record<string, { badge: string; dot: string; label: string }> = {
-  BOOKING_CONFIRMED:   { badge: "bg-blue-50 text-blue-700 border-blue-200",     dot: "bg-blue-400",   label: "Confirmed" },
-  TECHNICIAN_ASSIGNED: { badge: "bg-purple-50 text-purple-700 border-purple-200", dot: "bg-purple-400", label: "Assigned" },
-  ON_THE_WAY:          { badge: "bg-amber-50 text-amber-700 border-amber-200",   dot: "bg-amber-400",  label: "On The Way" },
-  JOB_STARTED:         { badge: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-400", label: "In Progress" },
-  JOB_COMPLETED:       { badge: "bg-teal-50 text-teal-700 border-teal-200",      dot: "bg-teal-400",   label: "Completed" },
-  PAYMENT_SETTLED:     { badge: "bg-gray-50 text-gray-600 border-gray-200",      dot: "bg-gray-400",   label: "Settled" },
+  BOOKING_CONFIRMED: {
+    badge: "bg-primary-tint text-primary border-primary/25",
+    dot: "bg-primary",
+    label: "Confirmed",
+  },
+  TECHNICIAN_ASSIGNED: {
+    badge: "bg-primary-tint text-primary border-primary/35",
+    dot: "bg-primary",
+    label: "Assigned",
+  },
+  ON_THE_WAY: {
+    badge: "bg-accent-amber-light text-ink border-[#F4B544]/40",
+    dot: "bg-[#F4B544]",
+    label: "On The Way",
+  },
+  JOB_STARTED: {
+    badge: "bg-primary/15 text-primary border-primary/35",
+    dot: "bg-primary",
+    label: "In Progress",
+  },
+  JOB_COMPLETED: {
+    badge: "bg-emerald-500/15 text-status-success border-emerald-500/30",
+    dot: "bg-emerald-500",
+    label: "Completed",
+  },
+  PAYMENT_SETTLED: {
+    badge: "bg-elevated text-ink-secondary border-line",
+    dot: "bg-ink-muted",
+    label: "Settled",
+  },
+  DISPUTE: {
+    badge: "bg-accent-red-light text-accent-red border-accent-red/30",
+    dot: "bg-accent-red",
+    label: "Dispute",
+  },
 };
 
-const AVATAR_COLORS = ["from-indigo-400 to-purple-500", "from-pink-400 to-rose-500", "from-teal-400 to-emerald-500", "from-amber-400 to-orange-500", "from-blue-400 to-cyan-500"];
+const AVATAR_GRADIENTS = [
+  "from-[#0F766E] to-[#115E59]",
+  "from-[#0D9488] to-[#0F766E]",
+  "from-[#14B8A6] to-[#0F766E]",
+  "from-[#115E59] to-[#134E4A]",
+];
 
-type BookingStatus = typeof STATUSES[number];
+type BookingStatus = (typeof STATUSES)[number];
 
 export default function BookingsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<BookingStatus>("ALL");
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [refreshing, setRefreshing] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{
+    bookingId: string;
+    status: string;
+    workerId: string;
+    totalAmount: string;
+    adminNote: string;
+  } | null>(null);
+  const [savingBooking, setSavingBooking] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const filtered = MOCK_BOOKINGS.filter((b) => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const statusParam = params.get("status");
+    if (statusParam && (STATUSES as readonly string[]).includes(statusParam)) {
+      setStatusFilter(statusParam as BookingStatus);
+    }
+    const queryParam = params.get("q");
+    if (queryParam) {
+      setSearch(queryParam);
+      setExpandedId(queryParam);
+    }
+  }, []);
+
+  const {
+    data,
+    loading: refreshing,
+    error,
+    reload: handleRefresh,
+  } = useAdminData<BookingList>("bookings?limit=100", 30000);
+  const verifiedWorkersQuery = useAdminData<{
+    workers: Array<{
+      id: string;
+      name: string;
+      primaryCategory?: string;
+      categories?: string[];
+      pincode?: string;
+    }>;
+  }>("workers?status=VERIFIED");
+  const verifiedWorkers = verifiedWorkersQuery.data?.workers ?? [];
+  const bookings = data?.bookings.map(bookingRow) ?? [];
+
+  const q = search.trim().toLowerCase();
+  const filtered = bookings.filter((b) => {
     const matchSearch =
-      b.customer.toLowerCase().includes(search.toLowerCase()) ||
-      b.id.includes(search) ||
-      b.service.toLowerCase().includes(search.toLowerCase());
+      !q ||
+      b.customer.toLowerCase().includes(q) ||
+      b.id.toLowerCase().includes(q) ||
+      b.service.toLowerCase().includes(q) ||
+      b.worker.toLowerCase().includes(q) ||
+      b.city.toLowerCase().includes(q) ||
+      b.pincode.includes(q) ||
+      b.phone.toLowerCase().includes(q);
     const matchStatus = statusFilter === "ALL" || b.status === statusFilter;
     return matchSearch && matchStatus;
   });
 
+  const {
+    containerRef: tableRef,
+    visibleItems: visibleBookings,
+    topPaddingPx: tableTopPx,
+    bottomPaddingPx: tableBottomPx,
+  } = useWindowedList(filtered, { itemHeight: 62, columns: 1, overscanRows: 5, threshold: 30 });
+
   const statusCounts = STATUSES.reduce<Record<string, number>>((acc, s) => {
-    acc[s] = s === "ALL" ? MOCK_BOOKINGS.length : MOCK_BOOKINGS.filter((b) => b.status === s).length;
+    acc[s] =
+      s === "ALL" ? bookings.length : bookings.filter((b) => b.status === s).length;
     return acc;
   }, {});
 
-  const handleRefresh = () => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 800);
-  };
+  function handleCopyId(id: string) {
+    navigator.clipboard?.writeText(id).catch(() => undefined);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1600);
+  }
 
-  const toggleSelect = (id: string) => {
-    const next = new Set(selected);
-    next.has(id) ? next.delete(id) : next.add(id);
-    setSelected(next);
-  };
+  function toggleExpand(b: (typeof bookings)[number]) {
+    if (expandedId === b.id) {
+      setExpandedId(null);
+      setDraft(null);
+      return;
+    }
+    setExpandedId(b.id);
+    setSaveMessage(null);
+    setDraft({
+      bookingId: b.id,
+      status: b.status,
+      workerId: b.workerId || "",
+      totalAmount: String(b.amount),
+      adminNote: b.adminNote || "",
+    });
+  }
 
-  const selectAll = () => {
-    if (selected.size === filtered.length) setSelected(new Set());
-    else setSelected(new Set(filtered.map((b) => b.id)));
-  };
+  async function saveBookingManage(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft || savingBooking) return;
+    const amt = Number(draft.totalAmount);
+    if (!Number.isFinite(amt) || amt < 0 || amt > 1000000) {
+      setSaveMessage({ ok: false, text: "Amount must be between ₹0 and ₹10,00,000." });
+      return;
+    }
+    setSavingBooking(true);
+    setSaveMessage(null);
+    try {
+      await adminRequest("bookings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          bookingId: draft.bookingId,
+          status: draft.status,
+          workerId: draft.workerId,
+          totalAmount: amt,
+          adminNote: draft.adminNote,
+        }),
+      });
+      setSaveMessage({ ok: true, text: `Updated booking ${draft.bookingId}.` });
+      handleRefresh();
+    } catch (err) {
+      setSaveMessage({
+        ok: false,
+        text: err instanceof Error ? err.message : "Could not update booking.",
+      });
+    } finally {
+      setSavingBooking(false);
+    }
+  }
+
+  function exportBookingsCsv() {
+    const header = [
+      "Booking ID",
+      "Customer",
+      "Customer Phone",
+      "Technician",
+      "Service",
+      "City",
+      "PIN Code",
+      "Status",
+      "Amount (INR)",
+      "Scheduled",
+    ];
+    const rows = filtered.map((b) =>
+      [
+        b.id,
+        b.customer,
+        b.phone,
+        b.worker,
+        b.service,
+        b.city,
+        b.pincode,
+        b.status,
+        b.amount,
+        b.scheduledAt,
+      ]
+        .map(formatCsvCell)
+        .join(",")
+    );
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([[header.join(","), ...rows].join("\r\n")], { type: "text/csv" })
+    );
+    link.download = "homies-bookings.csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 text-ink">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-black text-gray-900">Bookings</h1>
-          <p className="text-sm text-gray-400 mt-0.5">{MOCK_BOOKINGS.length} total bookings today</p>
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink">
+            Bookings
+          </h1>
+          <p className="text-xs sm:text-sm text-ink-secondary mt-0.5">
+            {bookings.length} recent bookings (up to 100)
+          </p>
         </div>
-        <button
-          onClick={handleRefresh}
-          className={clsx("flex items-center gap-2 px-3.5 py-2 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600 hover:border-gray-400 bg-white transition-all", refreshing && "opacity-60")}
-        >
-          <RefreshIcon fontSize="small" className={refreshing ? "animate-spin" : ""} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={!filtered.length}
+            onClick={exportBookingsCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-line rounded-xl text-xs sm:text-sm font-semibold text-ink hover:border-primary/40 bg-surface transition-all disabled:opacity-50 cursor-pointer"
+          >
+            <DownloadIcon fontSize="small" className="text-primary" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className={clsx(
+              "flex items-center gap-2 px-3.5 py-2 border border-line rounded-xl text-xs sm:text-sm font-semibold text-ink hover:border-primary/40 bg-surface transition-all cursor-pointer",
+              refreshing && "opacity-60"
+            )}
+          >
+            <RefreshIcon
+              fontSize="small"
+              className={clsx("text-primary", refreshing && "animate-spin")}
+            />
+            Refresh
+          </button>
+        </div>
       </div>
 
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl bg-accent-red-light border border-accent-red/25 px-4 py-3 text-xs font-semibold text-accent-red flex items-center justify-between gap-3"
+        >
+          <span>{error}</span>
+          <button type="button" onClick={handleRefresh} className="underline font-bold cursor-pointer">
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Status quick-count pills */}
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-        {(["BOOKING_CONFIRMED", "TECHNICIAN_ASSIGNED", "ON_THE_WAY", "JOB_STARTED", "JOB_COMPLETED", "PAYMENT_SETTLED"] as const).map((s) => {
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("ALL")}
+          className={clsx(
+            "flex flex-col items-center px-3 py-2.5 rounded-xl border text-center transition-all hover:shadow-card cursor-pointer",
+            statusFilter === "ALL"
+              ? "bg-primary-tint text-primary border-primary/35 shadow-xs"
+              : "bg-surface border-line text-ink-secondary hover:border-primary/40"
+          )}
+        >
+          <span className="text-lg font-extrabold text-ink leading-none">
+            {statusCounts.ALL}
+          </span>
+          <span className="text-[9px] font-bold uppercase tracking-wide mt-1 leading-tight">
+            All
+          </span>
+        </button>
+
+        {FILTER_PILL_STATUSES.map((s) => {
           const style = STATUS_STYLE[s];
+          const active = statusFilter === s;
           return (
             <button
               key={s}
-              onClick={() => setStatusFilter(statusFilter === s ? "ALL" : s)}
-              className={clsx("flex flex-col items-center px-3 py-2.5 rounded-xl border text-center transition-all hover:shadow-sm", statusFilter === s ? style.badge + " shadow-sm" : "bg-white border-gray-200 text-gray-600 hover:border-gray-300")}
+              type="button"
+              onClick={() => setStatusFilter(active ? "ALL" : s)}
+              className={clsx(
+                "flex flex-col items-center px-3 py-2.5 rounded-xl border text-center transition-all hover:shadow-card cursor-pointer",
+                active
+                  ? style.badge + " shadow-xs"
+                  : "bg-surface border-line text-ink-secondary hover:border-primary/40"
+              )}
             >
-              <span className="text-lg font-black leading-none">{statusCounts[s]}</span>
-              <span className="text-[9px] font-bold uppercase tracking-wide mt-0.5 leading-tight">{style.label}</span>
+              <span className="text-lg font-extrabold text-ink leading-none">
+                {statusCounts[s]}
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-wide mt-1 leading-tight">
+                {style.label}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {/* Search + Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" fontSize="small" />
-          <input
-            type="text"
-            placeholder="Search by ID, customer, or service..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-9 py-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all"
-          />
-          {search && (
-            <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
-              <CloseIcon style={{ fontSize: 16 }} />
-            </button>
-          )}
-        </div>
-        <button className="flex items-center gap-2 px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600 hover:border-gray-400 bg-white transition-all">
-          <FilterListIcon fontSize="small" />
-          Filters
-        </button>
+      {/* Search */}
+      <div className="relative">
+        <SearchIcon
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-secondary"
+          fontSize="small"
+        />
+        <input
+          type="text"
+          placeholder="Search by booking ID, customer, technician, service, area, or PIN..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full pl-9 pr-9 py-2.5 border border-line rounded-xl text-sm bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:border-primary transition-all"
+        />
+        {search && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => setSearch("")}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-secondary hover:text-ink cursor-pointer"
+          >
+            <CloseIcon style={{ fontSize: 16 }} />
+          </button>
+        )}
       </div>
 
-      {/* Bulk Action Bar */}
-      {selected.size > 0 && (
-        <div className="flex items-center gap-3 px-4 py-3 bg-indigo-600 rounded-xl text-white animate-fade-in">
-          <span className="text-sm font-bold">{selected.size} selected</span>
-          <div className="flex gap-2 ml-auto">
-            <button className="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold transition-colors">Assign Worker</button>
-            <button className="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold transition-colors">Cancel</button>
-            <button onClick={() => setSelected(new Set())} className="px-3 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-xs font-bold transition-colors">Clear</button>
-          </div>
-        </div>
-      )}
-
       {/* Table */}
-      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-          <p className="text-sm font-bold text-gray-900">{filtered.length} Booking(s)</p>
-          <span className="text-xs text-gray-400 font-medium">Auto-refreshes every 30s</span>
+      <div ref={tableRef} className="bg-surface border border-line rounded-2xl overflow-hidden shadow-card">
+        <div className="px-5 py-3.5 border-b border-line flex items-center justify-between bg-elevated/60">
+          <p className="text-sm font-bold text-ink">{filtered.length} Booking(s)</p>
+          <span className="text-xs text-ink-secondary font-medium">
+            Auto-refreshes every 30s
+          </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-100">
-                <th className="px-4 py-3 text-left">
-                  <input
-                    type="checkbox"
-                    checked={selected.size === filtered.length && filtered.length > 0}
-                    onChange={selectAll}
-                    className="w-3.5 h-3.5 rounded border-gray-300 text-indigo-600 cursor-pointer"
-                  />
-                </th>
-                {["Customer", "Technician", "Service", "City", "Amount", "Status", "Scheduled", ""].map((h) => (
-                  <th key={h} className="text-left px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">
+              <tr className="border-b border-line">
+                {[
+                  "Customer",
+                  "Technician",
+                  "Service",
+                  "City",
+                  "Amount",
+                  "Status",
+                  "Scheduled",
+                  "",
+                ].map((h) => (
+                  <th
+                    key={h}
+                    className="text-left px-4 py-3 text-[10px] font-bold text-ink-secondary uppercase tracking-wider whitespace-nowrap"
+                  >
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-50">
-              {filtered.map((b, i) => {
-                const style = STATUS_STYLE[b.status] ?? { badge: "bg-gray-100 text-gray-600", dot: "bg-gray-400", label: b.status };
-                const isExpanded = expandedId === b.id;
-                const isSelected = selected.has(b.id);
-                return (
-                  <React.Fragment key={b.id}>
-                    <tr className={clsx("transition-colors", isSelected ? "bg-indigo-50/60" : "hover:bg-gray-50/60")}>
-                      <td className="px-4 py-3.5">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelect(b.id)}
-                          className="w-3.5 h-3.5 rounded border-gray-300 text-indigo-600 cursor-pointer"
-                        />
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <div className={`w-8 h-8 rounded-full bg-gradient-to-br ${AVATAR_COLORS[i % AVATAR_COLORS.length]} flex items-center justify-center flex-shrink-0`}>
-                            <span className="text-white text-[10px] font-black">{b.initials}</span>
-                          </div>
-                          <div>
-                            <p className="font-semibold text-gray-900 text-xs">{b.customer}</p>
-                            <p className="text-[10px] text-gray-400 font-mono">{b.id}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-gray-600 whitespace-nowrap">{b.worker}</td>
-                      <td className="px-4 py-3.5 text-xs text-gray-600 whitespace-nowrap">{b.service}</td>
-                      <td className="px-4 py-3.5 text-xs text-gray-600">{b.city}</td>
-                      <td className="px-4 py-3.5 font-bold text-xs text-gray-900">₹{b.amount}</td>
-                      <td className="px-4 py-3.5">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${style.badge}`}>
-                          <span className={`w-1 h-1 rounded-full ${style.dot}`} />
-                          {style.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-[10px] text-gray-400 whitespace-nowrap font-mono">{b.scheduledAt}</td>
-                      <td className="px-4 py-3.5">
-                        <button
-                          onClick={() => setExpandedId(isExpanded ? null : b.id)}
-                          className={clsx("p-1.5 rounded-lg transition-colors", isExpanded ? "bg-indigo-100 text-indigo-600" : "hover:bg-gray-100 text-indigo-400 hover:text-indigo-600")}
-                        >
-                          <OpenInNewIcon style={{ fontSize: 14 }} />
-                        </button>
+            <tbody className="divide-y divide-line/60">
+              {refreshing && bookings.length === 0
+                ? Array.from({ length: 4 }).map((_, idx) => (
+                    <tr key={idx} className="animate-pulse">
+                      <td colSpan={8} className="px-4 py-4">
+                        <div className="h-4 bg-elevated rounded w-full" />
                       </td>
                     </tr>
-                    {isExpanded && (
-                      <tr className="bg-indigo-50/40 border-b border-indigo-100">
-                        <td colSpan={9} className="px-6 py-4">
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs animate-fade-in">
-                            {[
-                              { Icon: PersonIcon, label: "Customer", value: `${b.customer} · ${b.phone}` },
-                              { Icon: BuildIcon, label: "Technician", value: b.worker },
-                              { Icon: LocationOnIcon, label: "Location", value: b.city },
-                              { Icon: CalendarTodayIcon, label: "Scheduled", value: b.scheduledAt },
-                            ].map(({ Icon, label, value }) => (
-                              <div key={label} className="flex items-start gap-2">
-                                <div className="w-6 h-6 bg-white rounded-lg flex items-center justify-center flex-shrink-0 border border-indigo-200">
-                                  <Icon className="text-indigo-500" style={{ fontSize: 12 }} />
-                                </div>
-                                <div>
-                                  <p className="text-gray-400 font-medium">{label}</p>
-                                  <p className="font-semibold text-gray-900 mt-0.5">{value}</p>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                          <div className="flex gap-2 mt-4">
-                            <button className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors">Assign Worker</button>
-                            <button className="px-3 py-1.5 bg-white border border-gray-200 hover:border-gray-400 text-gray-700 text-xs font-bold rounded-lg transition-colors">Contact Customer</button>
-                            <button className="px-3 py-1.5 bg-white border border-red-200 hover:bg-red-50 text-red-600 text-xs font-bold rounded-lg transition-colors ml-auto">Cancel Booking</button>
-                          </div>
-                        </td>
+                  ))
+                : (
+                  <>
+                    {tableTopPx > 0 && (
+                      <tr aria-hidden="true">
+                        <td colSpan={8} style={{ height: tableTopPx, padding: 0 }} />
                       </tr>
                     )}
-                  </React.Fragment>
-                );
-              })}
-              {filtered.length === 0 && (
+                    {visibleBookings.map((b, i) => {
+                    const style = STATUS_STYLE[b.status] ?? {
+                      badge: "bg-elevated text-ink-secondary border-line",
+                      dot: "bg-ink-muted",
+                      label: b.status,
+                    };
+                    const isExpanded = expandedId === b.id;
+                    return (
+                      <React.Fragment key={b.id}>
+                        <tr className="hover:bg-elevated/50 transition-colors">
+                          <td className="px-4 py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <div
+                                className={`w-8 h-8 rounded-full bg-gradient-to-br ${AVATAR_GRADIENTS[i % AVATAR_GRADIENTS.length]} flex items-center justify-center flex-shrink-0`}
+                              >
+                                <span className="text-white text-[10px] font-black">
+                                  {b.initials}
+                                </span>
+                              </div>
+                              <div>
+                                <p className="font-semibold text-ink text-xs">
+                                  {b.customer}
+                                </p>
+                                <p className="text-[10px] text-ink-secondary font-mono">
+                                  {b.id}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-ink-secondary whitespace-nowrap">
+                            {b.worker}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-ink whitespace-nowrap">
+                            {b.service}
+                          </td>
+                          <td className="px-4 py-3.5 text-xs text-ink-secondary whitespace-nowrap">
+                            {b.city}
+                            {b.pincode ? ` · ${b.pincode}` : ""}
+                          </td>
+                          <td className="px-4 py-3.5 font-bold text-xs text-ink">
+                            ₹{b.amount.toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${style.badge}`}
+                            >
+                              <span className={`w-1 h-1 rounded-full ${style.dot}`} />
+                              {style.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 text-[10px] text-ink-secondary whitespace-nowrap font-mono">
+                            {b.scheduledAt}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <button
+                              type="button"
+                              aria-label="Inspect booking details"
+                              onClick={() => toggleExpand(b)}
+                              className={clsx(
+                                "p-1.5 rounded-lg transition-colors cursor-pointer",
+                                isExpanded
+                                  ? "bg-primary-tint text-primary"
+                                  : "hover:bg-elevated text-ink-secondary hover:text-primary"
+                              )}
+                            >
+                              <OpenInNewIcon style={{ fontSize: 14 }} />
+                            </button>
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr className="bg-primary-tint/35 border-b border-primary/20">
+                            <td colSpan={8} className="px-6 py-4 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[11px] font-mono text-ink-secondary">
+                                    ID: {b.id}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyId(b.id)}
+                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-line bg-surface text-[10px] font-semibold text-ink hover:border-primary/40 cursor-pointer"
+                                  >
+                                    <ContentCopyIcon style={{ fontSize: 11 }} />
+                                    {copiedId === b.id ? "Copied" : "Copy ID"}
+                                  </button>
+                                </div>
+                                {b.mapUrl && (
+                                  <a
+                                    className="inline-block text-xs sm:text-sm font-bold text-primary hover:underline"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    href={b.mapUrl}
+                                  >
+                                    View service pin on OpenStreetMap →
+                                  </a>
+                                )}
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs animate-fade-in">
+                                {[
+                                  {
+                                    Icon: PersonIcon,
+                                    label: "Customer",
+                                    value: `${b.customer} · ${b.phone}`,
+                                  },
+                                  {
+                                    Icon: BuildIcon,
+                                    label: "Technician",
+                                    value: b.workerPhone
+                                      ? `${b.worker} · ${b.workerPhone}`
+                                      : b.worker,
+                                  },
+                                  {
+                                    Icon: LocationOnIcon,
+                                    label: "Address",
+                                    value: b.fullAddress,
+                                  },
+                                  {
+                                    Icon: CalendarTodayIcon,
+                                    label: "Scheduled",
+                                    value: b.scheduledAt,
+                                  },
+                                  {
+                                    Icon: BuildIcon,
+                                    label: "Payment",
+                                    value:
+                                      b.paymentMethod && b.paymentMethod !== "CASH"
+                                        ? b.paymentMethod
+                                        : "Cash After Service",
+                                  },
+                                ].map(({ Icon, label, value }) => (
+                                  <div key={label} className="flex items-start gap-2">
+                                    <div className="w-6 h-6 bg-surface rounded-lg flex items-center justify-center flex-shrink-0 border border-line">
+                                      <Icon
+                                        className="text-primary"
+                                        style={{ fontSize: 12 }}
+                                      />
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="text-ink-secondary font-medium">
+                                        {label}
+                                      </p>
+                                      <p className="font-semibold text-ink mt-0.5 break-words">
+                                        {value}
+                                      </p>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {b.notes && (
+                                <div className="rounded-xl bg-surface/80 border border-line px-3 py-2 text-xs text-ink-secondary">
+                                  <strong className="text-ink">Customer Notes:</strong> {b.notes}
+                                </div>
+                              )}
+
+                              {draft && draft.bookingId === b.id && (
+                                <form
+                                  onSubmit={saveBookingManage}
+                                  className="rounded-2xl bg-surface border border-line p-4 space-y-3"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-extrabold text-ink">
+                                      Manage Booking &amp; Dispatch
+                                    </p>
+                                    {saveMessage && (
+                                      <span
+                                        className={clsx(
+                                          "text-[11px] font-bold",
+                                          saveMessage.ok ? "text-primary" : "text-accent-red"
+                                        )}
+                                      >
+                                        {saveMessage.text}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                                    <div>
+                                      <label className="block font-bold text-ink-secondary mb-1">
+                                        Lifecycle Status
+                                      </label>
+                                      <select
+                                        value={draft.status}
+                                        onChange={(e) =>
+                                          setDraft({ ...draft, status: e.target.value })
+                                        }
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line font-semibold text-ink"
+                                      >
+                                        {FILTER_PILL_STATUSES.map((st) => (
+                                          <option key={st} value={st}>
+                                            {STATUS_STYLE[st]?.label ?? st}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold text-ink-secondary mb-1">
+                                        Assign Verified Technician
+                                      </label>
+                                      <select
+                                        value={draft.workerId}
+                                        onChange={(e) =>
+                                          setDraft({ ...draft, workerId: e.target.value })
+                                        }
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line font-semibold text-ink"
+                                      >
+                                        <option value="">Unassigned</option>
+                                        {verifiedWorkers.map((w) => {
+                                          const roles =
+                                            w.categories && w.categories.length > 0
+                                              ? w.categories.join(", ")
+                                              : w.primaryCategory;
+                                          return (
+                                            <option key={w.id} value={w.id}>
+                                              {w.name}
+                                              {roles ? ` (${roles})` : ""}
+                                            </option>
+                                          );
+                                        })}
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold text-ink-secondary mb-1">
+                                        Bill Amount (₹)
+                                      </label>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={1000000}
+                                        value={draft.totalAmount}
+                                        onChange={(e) =>
+                                          setDraft({ ...draft, totalAmount: e.target.value })
+                                        }
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line font-bold text-ink"
+                                      />
+                                    </div>
+                                    <div>
+                                      <label className="block font-bold text-ink-secondary mb-1">
+                                        Admin / Resolution Note
+                                      </label>
+                                      <input
+                                        value={draft.adminNote}
+                                        onChange={(e) =>
+                                          setDraft({ ...draft, adminNote: e.target.value })
+                                        }
+                                        placeholder="Slot or dispute note..."
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line text-ink"
+                                      />
+                                    </div>
+                                  </div>
+                                  <div className="flex justify-end">
+                                    <button
+                                      type="submit"
+                                      disabled={savingBooking}
+                                      className="px-4 py-1.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                                    >
+                                      {savingBooking ? "Saving…" : "Save Booking Update"}
+                                    </button>
+                                  </div>
+                                </form>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                    {tableBottomPx > 0 && (
+                      <tr aria-hidden="true">
+                        <td colSpan={8} style={{ height: tableBottomPx, padding: 0 }} />
+                      </tr>
+                    )}
+                  </>
+                )}
+              {!refreshing && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="text-center py-16 text-gray-400">
-                    <SearchIcon style={{ fontSize: 32 }} className="mb-2 mx-auto opacity-30" />
-                    <p className="text-sm font-semibold">No bookings found</p>
-                    <p className="text-xs mt-1">Try adjusting your search or filter</p>
+                  <td colSpan={8} className="text-center py-14 text-ink-secondary">
+                    <SearchIcon
+                      style={{ fontSize: 32 }}
+                      className="mb-2 mx-auto opacity-30"
+                    />
+                    <p className="text-sm font-semibold text-ink">
+                      {error ? "Bookings unavailable" : "No bookings found"}
+                    </p>
+                    <p className="text-xs mt-1">
+                      Try adjusting your search or status filter
+                    </p>
+                    {(search || statusFilter !== "ALL") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearch("");
+                          setStatusFilter("ALL");
+                        }}
+                        className="mt-3 px-3 py-1.5 rounded-lg bg-primary-tint text-primary text-xs font-bold hover:opacity-90 cursor-pointer"
+                      >
+                        Clear filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               )}

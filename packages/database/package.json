@@ -6,7 +6,11 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "migrate:dry": "node migrations/firestore-migrations.cjs --dry-run",
+    "migrate:apply": "node migrations/firestore-migrations.cjs --apply",
+    "migrate:supabase:dry": "node migrations/firestore-to-supabase.cjs --dry-run",
+    "migrate:supabase:apply": "node migrations/firestore-to-supabase.cjs --apply"
   },
   "dependencies": {
     "@prisma/client": "^5.16.1"

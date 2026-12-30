@@ -1,6 +1,7 @@
 package com.example.homiesapp.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,8 +27,19 @@ import com.example.homiesapp.theme.*
 @Composable
 fun ProfileScreen(
     user: User,
+    services: List<Service> = emptyList(),
+    wishlistIds: List<String> = emptyList(),
+    onOpenOrders: () -> Unit = {},
+    onOpenLocation: () -> Unit = {},
+    onServiceClick: (String) -> Unit = {},
+    onAddToCart: (Service) -> Unit = {},
+    onRemoveWishlist: (String) -> Unit = {},
+    onAccountClick: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val wishlistedServices = remember(services, wishlistIds) {
+        wishlistIds.mapNotNull { id -> services.find { it.id == id } }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -46,14 +58,14 @@ fun ProfileScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(inner),
         ) {
-            // ─── Profile Header ───────────────────────────────────────────
+            // ─── Profile Header (Flipkart Blue) ─────────────────────────
             Box(
                 Modifier
                     .fillMaxWidth()
                     .background(
-                        Brush.linearGradient(listOf(BrandBlack, Color(0xFF1E293B)))
+                        Brush.linearGradient(listOf(FkBlue, FkBlueDark))
                     )
-                    .padding(28.dp),
+                    .padding(24.dp),
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -63,10 +75,10 @@ fun ProfileScreen(
                     // Avatar
                     Box(
                         Modifier
-                            .size(80.dp)
+                            .size(76.dp)
                             .clip(CircleShape)
                             .background(
-                                Brush.linearGradient(listOf(AmberAccent, Color(0xFFD97706)))
+                                Brush.linearGradient(listOf(FkYellow, FkYellowDark))
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -74,7 +86,7 @@ fun ProfileScreen(
                             user.name.take(1).uppercase(),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = BrandBlack,
+                            color = TextPrimary,
                         )
                     }
 
@@ -88,26 +100,120 @@ fun ProfileScreen(
                             fontWeight = FontWeight.ExtraBold,
                             color = White,
                         )
-                        Text(
+                        if (user.phone.isNotBlank()) Text(
                             user.phone,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF94A3B8),
+                            color = Color(0xFFDBEAFE),
                         )
                         if (user.email != null) {
                             Text(
                                 user.email,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF64748B),
+                                color = Color(0xFFBFDBFE),
                             )
                         }
                     }
 
                     // Membership badge
                     MembershipBadge(user.membership)
+                    Button(
+                        onClick = onAccountClick,
+                        colors = ButtonDefaults.buttonColors(containerColor = White, contentColor = FkBlue),
+                        shape = RoundedCornerShape(8.dp),
+                    ) {
+                        Text(if (user.id.isEmpty()) "Sign in" else "Sign out", fontWeight = FontWeight.ExtraBold)
+                    }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
+
+            // ─── Flipkart 2x2 Quick Action Hub ────────────────────────────
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickHubTile(
+                        icon = Icons.Filled.Receipt,
+                        title = "Orders",
+                        subtitle = "Track bookings",
+                        onClick = onOpenOrders,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickHubTile(
+                        icon = Icons.Filled.Favorite,
+                        title = "Wishlist",
+                        subtitle = "${wishlistedServices.size} saved",
+                        iconTint = FkCoral,
+                        onClick = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickHubTile(
+                        icon = Icons.Filled.LocationOn,
+                        title = "Addresses",
+                        subtitle = "Prayagraj pin",
+                        iconTint = FkGreen,
+                        onClick = onOpenLocation,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickHubTile(
+                        icon = Icons.Filled.WorkspacePremium,
+                        title = "Homies Plus",
+                        subtitle = user.membership.label,
+                        iconTint = Color(0xFFD97706),
+                        onClick = {},
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            // ─── Saved Wishlist List ──────────────────────────────────────
+            if (wishlistedServices.isNotEmpty()) {
+                SectionTitle("Saved Wishlist (${wishlistedServices.size})")
+                ProfileMenuCard {
+                    wishlistedServices.forEachIndexed { idx, svc ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onServiceClick(svc.id) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(svc.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text("₹${svc.displayPrice}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = FkGreen)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    onClick = { onAddToCart(svc) },
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = FkOrange,
+                                ) {
+                                    Text(
+                                        "+ Add",
+                                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black,
+                                        color = TextPrimary,
+                                    )
+                                }
+                                IconButton(onClick = { onRemoveWishlist(svc.id) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Filled.Close, "Remove", tint = TextMuted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                        if (idx < wishlistedServices.lastIndex) {
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = BrandBorder)
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             // ─── Membership Plans ─────────────────────────────────────────
             SectionTitle("Membership Plans")
@@ -127,15 +233,13 @@ fun ProfileScreen(
                 ProfileMenuRow(Icons.Filled.HealthAndSafety, "Home Health Card", "View your property safety score")
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = BrandBorder)
                 ProfileMenuRow(Icons.Filled.Help, "Help & Support", "Chat with us 24/7")
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = BrandBorder)
-                ProfileMenuRow(Icons.Filled.Logout, "Sign Out", "Log out of your account", iconTint = Color(0xFFEF4444))
             }
 
             Spacer(Modifier.height(24.dp))
 
             // Version footer
             Text(
-                "HomiesApp · v1.0.0 · Prayagraj, UP",
+                "Homies · Full Home Services · Prayagraj, UP",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
                 modifier = Modifier
@@ -150,9 +254,9 @@ fun ProfileScreen(
 @Composable
 private fun MembershipBadge(tier: MembershipTier) {
     val (icon, label, bg, fg) = when (tier) {
-        MembershipTier.FREE             -> Quadruple(Icons.Filled.Person,           "Free Plan",          Color(0xFF1E293B), Color(0xFF94A3B8))
-        MembershipTier.SMART_CARE       -> Quadruple(Icons.Filled.Star,             "Smart Care",         Color(0xFF312E81), Color(0xFFA5B4FC))
-        MembershipTier.FAMILY_CARE_PLUS -> Quadruple(Icons.Filled.WorkspacePremium, "Family Care Plus",   Color(0xFF064E3B), AmberAccent)
+        MembershipTier.FREE             -> Quadruple(Icons.Filled.Person,           "Free Plan",          Color(0xFFEFF6FF), FkBlue)
+        MembershipTier.SMART_CARE       -> Quadruple(Icons.Filled.Star,             "Smart Care",         FkYellow,          TextPrimary)
+        MembershipTier.FAMILY_CARE_PLUS -> Quadruple(Icons.Filled.WorkspacePremium, "Family Care Plus",   FkYellow,          TextPrimary)
     }
     Row(
         Modifier
@@ -279,7 +383,7 @@ private fun ProfileMenuRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    iconTint: Color = TextPrimary,
+    iconTint: Color = FkBlue,
 ) {
     Row(
         Modifier
@@ -292,7 +396,7 @@ private fun ProfileMenuRow(
             Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFF3F4F6)),
+                .background(FkBlueLight),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, null, tint = iconTint, modifier = Modifier.size(20.dp))
@@ -307,3 +411,40 @@ private fun ProfileMenuRow(
 
 // Helper to destructure 4 values
 data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun QuickHubTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconTint: Color = FkBlue,
+) {
+    Card(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = White),
+        elevation = CardDefaults.cardElevation(1.dp),
+    ) {
+        Row(
+            Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(FkBlueLight),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = iconTint, modifier = Modifier.size(18.dp))
+            }
+            Column {
+                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            }
+        }
+    }
+}

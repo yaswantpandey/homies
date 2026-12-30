@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: homies
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm install --include=dev && npm --workspace=web run build
+    startCommand: npm --workspace=web run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: NODE_ENV
+        value: production
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=448
+      - key: NEXT_PUBLIC_APP_URL
+        value: https://homies-xuel.onrender.com
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        value: https://xgloqphymcxpqilvflat.supabase.co
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_tLvhOgcV5OdFxa2uN2Ivhg_NQW2Qy2u
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

@@ -126,32 +126,6 @@ val MEMBERSHIP_PLANS = listOf(
         "Get Family Care Plus", "Best Value", 0xFF059669),
 )
 
-// ─── Mock Data ────────────────────────────────────────────────────────────
-
-val MOCK_USER = User(
-    id = "u1",
-    name = "Arjun Sharma",
-    phone = "+91 98765 43210",
-    email = "arjun@example.com",
-    membership = MembershipTier.SMART_CARE,
-)
-
-val MOCK_ADDRESS = Address(
-    id = "a1", label = "Home",
-    line1 = "14, Thornhill Road",
-    city = "Prayagraj", state = "Uttar Pradesh", pincode = "211001",
-    isDefault = true,
-)
-
-val MOCK_BOOKINGS = listOf(
-    Booking("b1", APP_SERVICES[9], MOCK_ADDRESS, "2026-08-26 10:00 AM",
-        BookingStatus.ON_THE_WAY, "Ramesh Kumar", "+91 87654 32109", 499, "2026-08-25"),
-    Booking("b2", APP_SERVICES[0], MOCK_ADDRESS, "2026-08-20 02:00 PM",
-        BookingStatus.PAYMENT_SETTLED, "Suresh Singh", "+91 76543 21098", 199, "2026-08-19"),
-    Booking("b3", APP_SERVICES[4], MOCK_ADDRESS, "2026-08-18 11:00 AM",
-        BookingStatus.PAYMENT_SETTLED, "Mukesh Yadav", "+91 65432 10987", 249, "2026-08-17"),
-)
-
 // Helper functions
 fun getCategoryById(id: String): ServiceCategory? = APP_CATEGORIES.find { it.id == id }
 fun getServicesByCategory(categoryId: String): List<Service> = APP_SERVICES.filter { it.categoryId == categoryId }

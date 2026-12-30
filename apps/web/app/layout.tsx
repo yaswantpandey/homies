@@ -1,57 +1,75 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, Inter } from "next/font/google";
+import Script from "next/script";
+import { Inter, Manrope } from "next/font/google";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  variable: "--font-plus-jakarta",
-  weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-});
 
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const manrope = Manrope({
+  subsets: ["latin"],
+  variable: "--font-manrope",
+  weight: ["500", "600", "700", "800"],
   display: "swap",
 });
 
 export const viewport: Viewport = {
-  themeColor: "#0F172A",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#0F766E" },
+    { media: "(prefers-color-scheme: dark)", color: "#101A20" },
+  ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
+  maximumScale: 5,
 };
 
 export const metadata: Metadata = {
   title: {
-    default: "HomiesApp — Professional Home Services in Prayagraj",
-    template: "%s | HomiesApp Prayagraj",
+    default: "Homies — Full Home Services in Prayagraj",
+    template: "%s | Homies Prayagraj",
   },
   description:
-    "Book expert electricians, plumbers, AC repair, cleaning, and home maintenance services in Prayagraj, Uttar Pradesh. Verified professionals, transparent pricing — Civil Lines, Naini, Allahpur, George Town & all areas.",
+    "Book verified electricians, plumbers, AC repair, cleaning, carpentry, painting, and pest control services across Prayagraj.",
   keywords: [
-    "home services Prayagraj", "electrician Prayagraj", "plumber Prayagraj",
-    "AC repair Prayagraj", "home cleaning Prayagraj", "HomiesApp", "Allahabad home services",
-    "Civil Lines electrician", "Naini plumber", "Prayagraj home repair",
+    "home services Prayagraj",
+    "electrician Prayagraj",
+    "plumber Prayagraj",
+    "AC repair Prayagraj",
+    "home cleaning Prayagraj",
+    "Homies",
+    "Homies Full Home Services",
   ],
-  authors: [{ name: "HomiesApp" }],
+  authors: [{ name: "Homies" }],
+  icons: {
+    icon: "/icon.png",
+    apple: "/icon-512.png",
+  },
   manifest: "/manifest.json",
   openGraph: {
     type: "website",
-    siteName: "HomiesApp",
-    title: "HomiesApp — Professional Home Services in Prayagraj",
-    description: "Verified technicians for all your home service needs across Prayagraj.",
+    siteName: "Homies",
+    title: "Homies — Full Home Services in Prayagraj",
+    description: "Trusted home care by verified local professionals across Prayagraj.",
   },
   robots: { index: true, follow: true },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${inter.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen bg-white antialiased selection:bg-emerald-500 selection:text-white" suppressHydrationWarning>
-        {children}
+    <html lang="en" className={`${inter.variable} ${manrope.variable}`} suppressHydrationWarning>
+      <head>
+        <Script src="/theme-init.js" strategy="beforeInteractive" />
+      </head>
+      <body
+        className="min-h-screen bg-canvas text-ink antialiased selection:bg-primary selection:text-white"
+        suppressHydrationWarning
+      >
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

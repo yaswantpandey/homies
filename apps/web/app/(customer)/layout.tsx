@@ -10,10 +10,11 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
     <AuthProvider>
       <Navbar />
       <CartDrawer />
-      <main className="min-h-[calc(100vh-64px)] pb-16 md:pb-0">{children}</main>
+      <main className="min-h-[calc(100vh-64px)] pb-20 md:pb-0">{children}</main>
       <MobileCartBar />
       <BottomNav />
-      <Footer />
+      {/* Desktop website footer; hidden on mobile app views (accessible on /about) */}
+      <Footer className="hidden md:block" />
     </AuthProvider>
   );
 }

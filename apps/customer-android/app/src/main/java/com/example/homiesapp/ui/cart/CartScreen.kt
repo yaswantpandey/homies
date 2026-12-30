@@ -1,6 +1,8 @@
 package com.example.homiesapp.ui.cart
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -9,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,40 +27,51 @@ import com.example.homiesapp.theme.*
 @Composable
 fun CartScreen(
     cartItems: List<CartItem>,
+    savedForLater: List<Service> = emptyList(),
     membership: MembershipTier,
     onBack: () -> Unit,
     onUpdateQty: (String, Int) -> Unit,
     onRemove: (String) -> Unit,
-    onPlaceOrder: () -> Unit,
+    onSaveForLater: (String) -> Unit = {},
+    onMoveToCart: (Service) -> Unit = {},
+    onRemoveSaved: (String) -> Unit = {},
+    address: Address?,
+    onLocationClick: () -> Unit,
+    signedIn: Boolean,
+    onSignIn: () -> Unit,
+    onPlaceOrder: suspend (Address, String) -> Boolean,
 ) {
-    val subtotal   = cartItems.sumOf { (it.service.discountedPrice ?: it.service.basePrice) * it.quantity }
-    val discount   = (subtotal * membership.discount).toInt()
-    val total      = subtotal - discount
-    var showConfirm by remember { mutableStateOf(false) }
-
-    if (showConfirm) {
+    val mrpTotal      = cartItems.sumOf { it.service.basePrice * it.quantity }
+    val subtotal      = cartItems.sumOf { (it.service.discountedPrice ?: it.service.basePrice) * it.quantity }
+    val dealSavings   = mrpTotal - subtotal
+    val discount      = (subtotal * membership.discount).toInt()
+    val total         = subtotal - discount
+    val totalSavings  = mrpTotal - total
+    val itemCount     = cartItems.sumOf { it.quantity }
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    BackHandler(enabled = sending) {}
+    var slot by remember { mutableStateOf(requestedTime(1, 10)) }
+    var choosingTime by remember { mutableStateOf(false) }
+    if (choosingTime) {
+        val slots = remember {
+            (1..6).flatMap { day -> listOf(8, 9, 10, 11, 14, 15, 16, 17, 18, 19).map { requestedTime(day, it) } }
+        }
         AlertDialog(
-            onDismissRequest = { showConfirm = false },
-            icon = { Icon(Icons.Filled.CheckCircle, null, tint = EmeraldAccent, modifier = Modifier.size(36.dp)) },
-            title = {
-                Text("Booking Confirmed!", fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-            },
+            onDismissRequest = { choosingTime = false },
+            title = { Text("Request a service time") },
             text = {
-                Text(
-                    "Your booking of ₹$total has been placed. Our technician will be assigned shortly.",
-                    color = TextSecondary,
-                    lineHeight = 20.sp,
-                )
+                LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                    items(slots) { option ->
+                        TextButton(onClick = { slot = option; choosingTime = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(formatServiceTime(option))
+                            if (option == slot) Icon(Icons.Filled.Check, "Selected")
+                        }
+                    }
+                }
             },
-            confirmButton = {
-                Button(
-                    onClick = { showConfirm = false; onPlaceOrder() },
-                    colors  = ButtonDefaults.buttonColors(containerColor = BrandBlack),
-                ) { Text("Track Booking") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConfirm = false }) { Text("Close") }
-            }
+            confirmButton = { TextButton(onClick = { choosingTime = false }) { Text("Close") } },
         )
     }
 
@@ -67,7 +82,7 @@ fun CartScreen(
                     Text("Cart", fontWeight = FontWeight.ExtraBold, color = White)
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(enabled = !sending, onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, "Back", tint = White)
                     }
                 },
@@ -85,30 +100,67 @@ fun CartScreen(
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        // Bill summary
+                        // Flipkart Price Details
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            BillRow("Subtotal", "₹$subtotal")
-                            if (discount > 0) {
-                                BillRow("${membership.label} discount (${(membership.discount * 100).toInt()}%)", "-₹$discount", EmeraldAccent)
+                            Text(
+                                "PRICE DETAILS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black,
+                                color = TextMuted,
+                                letterSpacing = 0.6.sp,
+                            )
+                            BillRow("Price ($itemCount ${if (itemCount == 1) "item" else "items"})", "₹$mrpTotal")
+                            if (dealSavings > 0) {
+                                BillRow("Service deal discount", "-₹$dealSavings", FkGreen, FontWeight.SemiBold)
                             }
+                            if (discount > 0) {
+                                BillRow("${membership.label} discount (${(membership.discount * 100).toInt()}%)", "-₹$discount", FkGreen, FontWeight.SemiBold)
+                            }
+                            BillRow("Visit & safety fee", "FREE", FkGreen, FontWeight.Bold)
                             HorizontalDivider(color = BrandBorder)
-                            BillRow("Total", "₹$total", fontWeight = FontWeight.ExtraBold, textSize = 18)
+                            BillRow("Total Amount", "₹$total", valueColor = FkBlue, fontWeight = FontWeight.ExtraBold, textSize = 18)
+                            if (totalSavings > 0) {
+                                Text(
+                                    "You will save ₹$totalSavings on this booking",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FkGreen,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
 
+                        if (failed) Text("Could not confirm all bookings. Check Orders before retrying remaining items.",
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         Button(
-                            onClick = { showConfirm = true },
+                            enabled = !sending && (address == null || !signedIn || ApiService.configured),
+                            onClick = {
+                                if (address == null) onLocationClick()
+                                else if (!signedIn) onSignIn()
+                                else scope.launch {
+                                    sending = true
+                                    try {
+                                        failed = !onPlaceOrder(address, slot)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        failed = true
+                                    } finally {
+                                        sending = false
+                                    }
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(54.dp),
-                            shape  = RoundedCornerShape(14.dp),
+                                .height(52.dp),
+                            shape  = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = BrandBlack,
+                                containerColor = FkCoral,
                                 contentColor   = White,
                             ),
                         ) {
                             Icon(Icons.Filled.CheckCircle, null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Place Booking · ₹$total", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            Text(if (address == null) "Set service location" else if (!signedIn) "Sign in to book" else if (!ApiService.configured) "Booking API not configured" else if (sending) "Booking…" else "Place booking", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                         }
                     }
                 }
@@ -147,7 +199,7 @@ fun CartScreen(
                     Card(
                         shape  = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !sending, onClick = onLocationClick),
                     ) {
                         Row(
                             Modifier.padding(14.dp),
@@ -156,8 +208,8 @@ fun CartScreen(
                         ) {
                             Icon(Icons.Filled.LocationOn, null, tint = EmeraldAccent, modifier = Modifier.size(20.dp))
                             Column {
-                                Text("14, Thornhill Road, Civil Lines", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                                Text("Prayagraj · 211001", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                Text(address?.line1 ?: "Choose service location", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(address?.let { "Prayagraj · " + it.pincode + " · Change pin" } ?: "Tap to verify on OpenStreetMap", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                             }
                         }
                     }
@@ -177,11 +229,11 @@ fun CartScreen(
                         ) {
                             Icon(Icons.Filled.CalendarToday, null, tint = AmberAccent, modifier = Modifier.size(20.dp))
                             Column {
-                                Text("Today · 10:00 AM – 12:00 PM", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                                Text("Earliest available slot", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                Text(formatServiceTime(slot), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text("Requested service time", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                             }
                             Spacer(Modifier.weight(1f))
-                            TextButton(onClick = {}) { Text("Change", fontSize = 12.sp) }
+                            TextButton(enabled = !sending, onClick = { choosingTime = true }) { Text("Change", fontSize = 12.sp) }
                         }
                     }
                 }
@@ -212,11 +264,56 @@ fun CartScreen(
                 // Cart items
                 items(cartItems) { item ->
                     CartItemRow(
-                        item     = item,
-                        onAdd    = { onUpdateQty(item.service.id, +1) },
-                        onRemove = { onUpdateQty(item.service.id, -1) },
-                        onDelete = { onRemove(item.service.id) },
+                        item           = item,
+                        onAdd          = { if (!sending) onUpdateQty(item.service.id, +1) },
+                        onRemove       = { if (!sending) onUpdateQty(item.service.id, -1) },
+                        onSaveForLater = { if (!sending) onSaveForLater(item.service.id) },
+                        onDelete       = { if (!sending) onRemove(item.service.id) },
                     )
+                }
+
+                // Flipkart Saved For Later list inside Cart
+                if (savedForLater.isNotEmpty()) {
+                    item {
+                        Text(
+                            "SAVED FOR LATER (${savedForLater.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            color = TextMuted,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    items(savedForLater) { svc ->
+                        Card(
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = White),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(svc.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("₹${svc.displayPrice}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = FkGreen)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Button(
+                                        onClick = { onMoveToCart(svc) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = FkBlue, contentColor = White),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    ) {
+                                        Text("Move to Cart", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    IconButton(onClick = { onRemoveSaved(svc.id) }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Filled.DeleteOutline, "Remove", tint = TextMuted, modifier = Modifier.size(17.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -228,6 +325,7 @@ private fun CartItemRow(
     item: CartItem,
     onAdd: () -> Unit,
     onRemove: () -> Unit,
+    onSaveForLater: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val cat = APP_CATEGORIES.find { it.id == item.service.categoryId }
@@ -272,30 +370,42 @@ private fun CartItemRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary,
                 )
-                // Qty counter
+                // Qty counter & Save for later
                 Row(
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(32.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
-                        Icon(Icons.Filled.Remove, null, tint = BrandBlack, modifier = Modifier.size(18.dp))
+                        IconButton(
+                            onClick = onRemove,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Filled.Remove, null, tint = BrandBlack, modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            item.quantity.toString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary,
+                            modifier = Modifier.widthIn(min = 24.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        IconButton(
+                            onClick = onAdd,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Filled.Add, null, tint = BrandBlack, modifier = Modifier.size(18.dp))
+                        }
                     }
-                    Text(
-                        item.quantity.toString(),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = TextPrimary,
-                        modifier = Modifier.widthIn(min = 24.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                    IconButton(
-                        onClick = onAdd,
-                        modifier = Modifier.size(32.dp),
+                    TextButton(
+                        onClick = onSaveForLater,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Icon(Icons.Filled.Add, null, tint = BrandBlack, modifier = Modifier.size(18.dp))
+                        Text("Save for later", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = FkBlue)
                     }
                 }
             }

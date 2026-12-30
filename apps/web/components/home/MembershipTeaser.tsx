@@ -1,104 +1,79 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
-import CheckIcon from "@mui/icons-material/Check";
-import StarIcon from "@mui/icons-material/Star";
-import VerifiedIcon from "@mui/icons-material/Verified";
-import { MEMBERSHIP_PLANS } from "@/lib/constants";
+import WorkspacePremiumOutlinedIcon from "@mui/icons-material/WorkspacePremiumOutlined";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import { useLiveCatalog } from "@/lib/use-catalog";
 
 export function MembershipTeaser() {
+  const { membershipPlans } = useLiveCatalog();
+  const smartPlan = membershipPlans.find((p) => p.id === "SMART_CARE");
+  const familyPlan = membershipPlans.find((p) => p.id === "FAMILY_CARE_PLUS");
+
   return (
-    <section className="py-12 md:py-16 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-accent-indigo-light text-accent-indigo rounded-full text-sm font-semibold mb-3">
-            <StarIcon style={{ fontSize: 14 }} />
-            Membership Plans
-          </div>
-          <h2 className="text-2xl md:text-3xl font-extrabold text-text-primary">
-            Save more, worry less
-          </h2>
-          <p className="text-text-secondary text-sm mt-2 max-w-md mx-auto">
-            Upgrade to a HomiesApp membership and get exclusive discounts, free inspections, and priority dispatch.
-          </p>
+    <div className="h-full bg-surface border border-line rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 shadow-card min-w-0">
+      <div>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent/15 border border-accent/30 text-[11px] font-semibold text-ink mb-2.5">
+          <WorkspacePremiumOutlinedIcon className="text-primary" style={{ fontSize: 14 }} />
+          <span>Homies Plus Membership</span>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6">
-          {MEMBERSHIP_PLANS.map((plan) => {
-            const isPopular = plan.badge === "Popular";
-            const isBest = plan.badge === "Best Value";
-            const isHighlighted = isPopular || isBest;
+        <h3 className="font-display text-lg sm:text-xl font-bold text-ink tracking-tight">
+          Save up to 20% on every booking
+        </h3>
+        <p className="text-xs sm:text-sm text-ink-secondary mt-1.5 leading-relaxed">
+          Annual home care plans with member labor discounts, priority arrival windows, and
+          extended service warranty.
+        </p>
 
-            return (
-              <div
-                key={plan.id}
-                className={`relative rounded-2xl border-2 p-6 flex flex-col transition-all hover:shadow-card-hover ${
-                  isHighlighted
-                    ? "border-accent-indigo shadow-lg shadow-indigo-100"
-                    : "border-brand-border"
-                }`}
-              >
-                {plan.badge && (
-                  <div
-                    className="absolute -top-3 left-6 px-3 py-1 rounded-full text-white text-xs font-bold"
-                    style={{ backgroundColor: plan.color }}
-                  >
-                    {plan.badge}
-                  </div>
-                )}
-
-                {/* Plan Header */}
-                <div className="mb-5">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center mb-3"
-                    style={{ backgroundColor: `${plan.color}18`, color: plan.color }}
-                  >
-                    <VerifiedIcon />
-                  </div>
-                  <h3 className="text-lg font-extrabold text-text-primary">{plan.name}</h3>
-                  <div className="flex items-baseline gap-1 mt-1">
-                    {plan.price === 0 ? (
-                      <span className="text-2xl font-black text-text-primary">Free</span>
-                    ) : (
-                      <>
-                        <span className="text-2xl font-black text-text-primary">
-                          ₹{plan.price.toLocaleString("en-IN")}
-                        </span>
-                        <span className="text-sm text-text-muted">/{plan.period}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Features */}
-                <ul className="space-y-2.5 mb-6 flex-1">
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2.5 text-sm text-text-secondary">
-                      <CheckIcon
-                        style={{ fontSize: 16, color: plan.color }}
-                        className="flex-shrink-0 mt-0.5"
-                      />
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-
-                {/* CTA */}
-                <Link
-                  href={plan.price === 0 ? "/services" : `/profile#membership`}
-                  className={`block w-full py-3 text-center rounded-xl text-sm font-bold transition-all active:scale-95 ${
-                    isHighlighted
-                      ? "text-white hover:opacity-90"
-                      : "border-2 border-brand-border text-text-primary hover:border-brand-black hover:bg-gray-50"
-                  }`}
-                  style={isHighlighted ? { backgroundColor: plan.color } : {}}
-                >
-                  {plan.cta}
-                </Link>
+        {/* Compact 2-Plan Comparison Chips */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+          {smartPlan && (
+            <div className="p-3 rounded-xl bg-elevated/70 border border-line">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-ink">{smartPlan.name}</span>
+                <span className="text-xs font-extrabold text-primary">
+                  ₹{smartPlan.price}/yr
+                </span>
               </div>
-            );
-          })}
+              <p className="text-[11px] text-ink-secondary mt-1 flex items-center gap-1">
+                <CheckCircleOutlineIcon className="text-primary" style={{ fontSize: 13 }} />
+                <span>10% labor off · 6m warranty</span>
+              </p>
+            </div>
+          )}
+
+          {familyPlan && (
+            <div className="p-3 rounded-xl bg-primary-tint/60 border border-primary/25">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-ink">{familyPlan.name}</span>
+                <span className="text-xs font-extrabold text-primary">
+                  ₹{familyPlan.price}/yr
+                </span>
+              </div>
+              <p className="text-[11px] text-ink-secondary mt-1 flex items-center gap-1">
+                <CheckCircleOutlineIcon className="text-primary" style={{ fontSize: 13 }} />
+                <span>20% labor off · 1-yr warranty</span>
+              </p>
+            </div>
+          )}
         </div>
       </div>
-    </section>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-line">
+        <span className="text-xs font-medium text-ink-secondary">
+          Plans starting at ₹0 (Free tier included)
+        </span>
+        <Link
+          href="/membership"
+          className="inline-flex items-center gap-1.5 bg-primary-cta hover:bg-primary-deep text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl min-h-[42px] transition-colors shadow-xs"
+        >
+          <span>View Plans</span>
+          <ArrowForwardIcon style={{ fontSize: 15 }} />
+        </Link>
+      </div>
+    </div>
   );
 }

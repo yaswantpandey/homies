@@ -9,15 +9,27 @@ import { MEMBERSHIP_DISCOUNT, CITY_CONFIG } from "@/lib/constants";
 
 interface CartStore {
   items: CartItem[];
+  savedForLater: Service[];
+  wishlistIds: string[];
+  recentlyViewedIds: string[];
+  recentSearches: string[];
   pincode: string;
   locality: string;
   selectedAddress: Address | null;
+  sessionAddresses: Address[];
   scheduledDate: string | null;
   scheduledSlot: string | null;
 
   addItem: (service: Service) => void;
   removeItem: (serviceId: string) => void;
   updateQty: (serviceId: string, delta: number) => void;
+  saveForLater: (serviceId: string) => void;
+  moveToCart: (serviceId: string) => void;
+  removeSaved: (serviceId: string) => void;
+  toggleWishlist: (serviceId: string) => void;
+  recordView: (serviceId: string) => void;
+  addRecentSearch: (query: string) => void;
+  clearRecentSearches: () => void;
   clearCart: () => void;
   setPincode: (pincode: string, locality: string) => void;
   setAddress: (address: Address) => void;
@@ -26,6 +38,7 @@ interface CartStore {
   // Computed
   totalItems: () => number;
   subtotal: () => number;
+  mrpTotal: () => number;
   discountedTotal: (tier: MembershipTier) => number;
 }
 
@@ -33,18 +46,30 @@ export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
       items: [],
+      savedForLater: [],
+      wishlistIds: [],
+      recentlyViewedIds: [],
+      recentSearches: [],
       pincode: CITY_CONFIG.defaultPincode,
       locality: CITY_CONFIG.defaultLocality,
       selectedAddress: null,
+      sessionAddresses: [],
       scheduledDate: null,
       scheduledSlot: null,
 
       addItem: (service) => {
         const existing = get().items.find((i) => i.service.id === service.id);
+        const nextSaved = get().savedForLater.filter((s) => s.id !== service.id);
         if (existing) {
-          set({ items: get().items.map((i) => i.service.id === service.id ? { ...i, quantity: i.quantity + 1 } : i) });
+          set({
+            items: get().items.map((i) => i.service.id === service.id ? { ...i, quantity: i.quantity + 1 } : i),
+            savedForLater: nextSaved,
+          });
         } else {
-          set({ items: [...get().items, { service, quantity: 1 }] });
+          set({
+            items: [...get().items, { service, quantity: 1 }],
+            savedForLater: nextSaved,
+          });
         }
       },
 
@@ -60,11 +85,53 @@ export const useCartStore = create<CartStore>()(
         });
       },
 
+      saveForLater: (serviceId) => {
+        const target = get().items.find((i) => i.service.id === serviceId);
+        if (!target) return;
+        const alreadySaved = get().savedForLater.some((s) => s.id === serviceId);
+        set({
+          items: get().items.filter((i) => i.service.id !== serviceId),
+          savedForLater: alreadySaved ? get().savedForLater : [target.service, ...get().savedForLater],
+        });
+      },
+
+      moveToCart: (serviceId) => {
+        const svc = get().savedForLater.find((s) => s.id === serviceId);
+        if (!svc) return;
+        get().addItem(svc);
+      },
+
+      removeSaved: (serviceId) => {
+        set({ savedForLater: get().savedForLater.filter((s) => s.id !== serviceId) });
+      },
+
+      toggleWishlist: (serviceId) => {
+        const current = get().wishlistIds;
+        const exists = current.includes(serviceId);
+        set({
+          wishlistIds: exists ? current.filter((id) => id !== serviceId) : [serviceId, ...current],
+        });
+      },
+
+      recordView: (serviceId) => {
+        const next = [serviceId, ...get().recentlyViewedIds.filter((id) => id !== serviceId)].slice(0, 8);
+        set({ recentlyViewedIds: next });
+      },
+
+      addRecentSearch: (query) => {
+        const clean = query.trim();
+        if (!clean) return;
+        const next = [clean, ...get().recentSearches.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+        set({ recentSearches: next });
+      },
+
+      clearRecentSearches: () => set({ recentSearches: [] }),
+
       clearCart: () => set({ items: [], scheduledDate: null, scheduledSlot: null }),
 
-      setPincode: (pincode, locality) => set({ pincode, locality }),
+      setPincode: (pincode, locality) => set({ pincode, locality, selectedAddress: null }),
 
-      setAddress: (address) => set({ selectedAddress: address }),
+      setAddress: (address) => set({ selectedAddress: address, pincode: address.pincode, locality: "Prayagraj" }),
 
       setSchedule: (date, slot) => set({ scheduledDate: date, scheduledSlot: slot }),
 
@@ -76,19 +143,26 @@ export const useCartStore = create<CartStore>()(
           return sum + price * i.quantity;
         }, 0),
 
+      mrpTotal: () =>
+        get().items.reduce((sum, i) => sum + i.service.basePrice * i.quantity, 0),
+
       discountedTotal: (tier: MembershipTier) => {
         const sub = get().subtotal();
         const disc = MEMBERSHIP_DISCOUNT[tier] ?? 0;
         return Math.round(sub * (1 - disc));
       },
     }),
-    { name: "homies-cart" }
+    {
+      name: "homies-cart",
+      // Keep the exact service location in memory only.
+      partialize: ({ selectedAddress, sessionAddresses, ...cart }) => cart,
+    }
   )
 );
 
 // ─── Auth Store ────────────────────────────────────────────────────────────
 
-export type LoginMethod = "phone" | "google";
+export type LoginMethod = "email" | "google";
 
 interface AuthStore {
   user: User | null;
@@ -110,19 +184,21 @@ export const useAuthStore = create<AuthStore>()(
       isLoading: false,
       loginMethod: null,
 
-      setUser: (user, token, method = "phone") =>
+      setUser: (user, token, method = "email") =>
         set({ user, token, loginMethod: method }),
 
-      logout: () => set({ user: null, token: null, loginMethod: null }),
+      logout: () => {
+        useCartStore.setState({ selectedAddress: null, sessionAddresses: [] });
+        set({ user: null, token: null, loginMethod: null });
+      },
 
       signOut: async () => {
+        useCartStore.setState({ selectedAddress: null, sessionAddresses: [] });
         try {
-          // Dynamically import to avoid SSR issues with Firebase
-          const { auth } = await import("@/lib/firebase");
-          const { signOut: firebaseSignOut } = await import("firebase/auth");
-          await firebaseSignOut(auth);
+          const { getSupabaseBrowserClient } = await import("@/lib/supabase");
+          await getSupabaseBrowserClient().auth.signOut();
         } catch {
-          // Ignore errors if Firebase is not configured yet
+          // Ignore errors if Supabase is not configured yet
         }
         set({ user: null, token: null, loginMethod: null });
       },
@@ -139,6 +215,8 @@ interface UIStore {
   isCartOpen: boolean;
   isMobileMenuOpen: boolean;
   isPincodeModalOpen: boolean;
+  isAIDiagnosisOpen: boolean;
+  aiInitialMode: "image" | "text";
   searchQuery: string;
 
   openCart: () => void;
@@ -147,6 +225,8 @@ interface UIStore {
   closeMobileMenu: () => void;
   openPincodeModal: () => void;
   closePincodeModal: () => void;
+  openAIDiagnosis: (mode?: "image" | "text") => void;
+  closeAIDiagnosis: () => void;
   setSearchQuery: (q: string) => void;
 }
 
@@ -154,6 +234,8 @@ export const useUIStore = create<UIStore>()((set) => ({
   isCartOpen: false,
   isMobileMenuOpen: false,
   isPincodeModalOpen: false,
+  isAIDiagnosisOpen: false,
+  aiInitialMode: "image",
   searchQuery: "",
 
   openCart: () => set({ isCartOpen: true }),
@@ -162,5 +244,7 @@ export const useUIStore = create<UIStore>()((set) => ({
   closeMobileMenu: () => set({ isMobileMenuOpen: false }),
   openPincodeModal: () => set({ isPincodeModalOpen: true }),
   closePincodeModal: () => set({ isPincodeModalOpen: false }),
+  openAIDiagnosis: (mode = "image") => set({ isAIDiagnosisOpen: true, aiInitialMode: mode }),
+  closeAIDiagnosis: () => set({ isAIDiagnosisOpen: false }),
   setSearchQuery: (q) => set({ searchQuery: q }),
 }));

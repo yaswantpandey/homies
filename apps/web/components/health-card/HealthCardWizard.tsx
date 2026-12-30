@@ -337,9 +337,13 @@ export function HealthCardWizard() {
             </div>
           )}
 
-          {/* ── Step 4: Result / Safety Pass ── */}
+          {/* ── Step 4: Result / Self-Audit Summary ── */}
           {step === 4 && result && (
             <div className="space-y-8 animate-slide-up">
+              <div className="p-3.5 rounded-xl bg-primary-tint/50 border border-primary/20 text-xs text-ink-secondary">
+                <strong className="text-ink">Self-Audit Questionnaire Estimate:</strong>{" "}
+                Generated from the home details you entered. Schedule an on-site Homies technician visit for metered electrical/plumbing verification.
+              </div>
               <SafetyScoreGauge score={result.total} breakdown={result} />
 
               {/* Identified Risks & Direct 1-Click Fixes */}
@@ -395,20 +399,20 @@ export function HealthCardWizard() {
               )}
 
               {/* Smart Care Subscription Promotion */}
-              <div className="bg-gradient-to-r from-emerald-900 to-slate-900 text-white p-6 rounded-3xl space-y-3 shadow-xl">
+              <div className="bg-gradient-to-r from-[#115E59] to-[#101A20] text-white p-6 rounded-3xl space-y-3 shadow-xl">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <ShieldIcon className="text-accent-emerald" />
+                    <ShieldIcon className="text-[#2DD4BF]" />
                     <h4 className="text-sm font-extrabold text-white">Protect Your Home with Homies Smart Care</h4>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">20% Off Services</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#2DD4BF]/20 text-[#2DD4BF] text-[10px] font-bold">Up to 20% Off</span>
                 </div>
-                <p className="text-xs text-slate-300">Get free quarterly physical health card inspections, zero visiting charges, and priority technician assignment.</p>
+                <p className="text-xs text-slate-300">Get annual home safety inspections, member labor discounts, and extended service warranty.</p>
                 <Link
-                  href="/booking"
-                  className="inline-flex items-center justify-center gap-2 w-full py-3 bg-accent-emerald hover:bg-emerald-600 text-slate-950 font-extrabold text-xs rounded-xl transition-all shadow-md"
+                  href="/membership"
+                  className="inline-flex items-center justify-center gap-2 w-full py-3 bg-[#0F766E] hover:bg-[#134E4A] text-white font-extrabold text-xs rounded-xl transition-all shadow-md"
                 >
-                  Upgrade to Smart Care Membership
+                  Explore Smart Care Plans
                 </Link>
               </div>
 

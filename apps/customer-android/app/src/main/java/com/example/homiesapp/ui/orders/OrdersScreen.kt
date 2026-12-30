@@ -25,6 +25,10 @@ import com.example.homiesapp.theme.*
 @Composable
 fun OrdersScreen(
     bookings: List<Booking>,
+    signedIn: Boolean,
+    message: String?,
+    onSignIn: () -> Unit,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
     Scaffold(
@@ -51,7 +55,15 @@ fun OrdersScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(Icons.Filled.Receipt, null, tint = TextMuted, modifier = Modifier.size(72.dp))
-                    Text("No orders yet", style = MaterialTheme.typography.titleMedium, color = TextMuted)
+                    when {
+                        !signedIn -> Button(onClick = onSignIn) { Text("Sign in to view orders") }
+                        !ApiService.configured -> Text("Booking API not configured.", color = TextMuted)
+                        message != null -> {
+                            Text(message, color = TextMuted)
+                            if (message != "Loading orders…") TextButton(onClick = onRetry) { Text("Retry") }
+                        }
+                        else -> Text("No orders yet", style = MaterialTheme.typography.titleMedium, color = TextMuted)
+                    }
                 }
             }
         } else {
@@ -126,7 +138,7 @@ private fun BookingCard(booking: Booking, dimmed: Boolean = false) {
                         color = if (dimmed) TextSecondary else TextPrimary,
                     )
                     Text(
-                        booking.scheduledAt,
+                        remember(booking.scheduledAt) { formatServiceTime(booking.scheduledAt) },
                         style = MaterialTheme.typography.bodySmall,
                         color = TextMuted,
                     )
@@ -136,11 +148,18 @@ private fun BookingCard(booking: Booking, dimmed: Boolean = false) {
 
             // Booking tracker — show when expanded
             if (expanded) {
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+                val address = booking.address
+                if (address.latitude != null && address.longitude != null) {
+                    TextButton(onClick = {
+                        uriHandler.openUri("https://www.openstreetmap.org/?mlat=${address.latitude}&mlon=${address.longitude}#map=18/${address.latitude}/${address.longitude}")
+                    }) { Text("View service pin · " + address.pincode) }
+                }
                 HorizontalDivider(color = BrandBorder)
                 BookingTracker(booking.status)
 
                 // Worker info
-                if (booking.workerName != null) {
+                if (booking.workerName != null && booking.status != BookingStatus.BOOKING_CONFIRMED) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -166,11 +185,11 @@ private fun BookingCard(booking: Booking, dimmed: Boolean = false) {
                         }
                         Column(Modifier.weight(1f)) {
                             Text(booking.workerName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
-                            Text("Verified Technician", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Text("Assigned technician", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                         }
                         if (booking.workerPhone != null) {
                             IconButton(
-                                onClick = {},
+                                onClick = { uriHandler.openUri("tel:" + android.net.Uri.encode(booking.workerPhone)) },
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
@@ -188,7 +207,7 @@ private fun BookingCard(booking: Booking, dimmed: Boolean = false) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Total Paid", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+                    Text(if (booking.status == BookingStatus.PAYMENT_SETTLED) "Total paid" else "Booking total", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                     Text("₹${booking.totalAmount}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = TextPrimary)
                 }
             }
@@ -243,8 +262,8 @@ private fun BookingTracker(currentStatus: BookingStatus) {
                             .clip(CircleShape)
                             .background(
                                 when {
-                                    isDone    -> EmeraldAccent
-                                    isCurrent -> AmberAccent
+                                    isDone    -> FkGreen
+                                    isCurrent -> FkBlue
                                     else      -> BrandBorder
                                 }
                             ),
@@ -253,7 +272,7 @@ private fun BookingTracker(currentStatus: BookingStatus) {
                         if (isDone) {
                             Icon(Icons.Filled.Check, null, tint = White, modifier = Modifier.size(13.dp))
                         } else {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (isCurrent) BrandBlack else White))
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(if (isCurrent) FkYellow else White))
                         }
                     }
                     if (idx < steps.lastIndex) {
@@ -280,7 +299,7 @@ private fun BookingTracker(currentStatus: BookingStatus) {
                             else      -> TextMuted
                         }
                     )
-                    Text(
+                    if (isCurrent || isDone) Text(
                         step.description,
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,

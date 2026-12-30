@@ -46,24 +46,16 @@ interface DataRepository {
     fun getServices(): List<Service>
     fun getMostBooked(): List<Service>
     fun getServicesByCategory(categoryId: String): List<Service>
-    fun getBookings(): List<Booking>
-    fun getCurrentUser(): User
     suspend fun syncWithBackend()
 }
 
 class DefaultDataRepository : DataRepository {
     private var cachedServices: List<Service> = APP_SERVICES
-    private var cachedBookings: List<Booking> = MOCK_BOOKINGS
 
     override suspend fun syncWithBackend() {
         val remoteServices = ApiService.fetchServices()
         if (!remoteServices.isNullOrEmpty()) {
             cachedServices = remoteServices
-        }
-
-        val remoteBookings = ApiService.fetchBookings()
-        if (!remoteBookings.isNullOrEmpty()) {
-            cachedBookings = remoteBookings
         }
     }
 
@@ -71,6 +63,4 @@ class DefaultDataRepository : DataRepository {
     override fun getServices(): List<Service> = cachedServices
     override fun getMostBooked(): List<Service> = cachedServices.filter { it.isMostBooked }
     override fun getServicesByCategory(categoryId: String): List<Service> = cachedServices.filter { it.categoryId == categoryId }
-    override fun getBookings(): List<Booking> = cachedBookings
-    override fun getCurrentUser(): User = MOCK_USER
 }

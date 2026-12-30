@@ -2,131 +2,231 @@
 
 import React from "react";
 import Link from "next/link";
-import ShieldIcon from "@mui/icons-material/Shield";
-import VerifiedIcon from "@mui/icons-material/Verified";
-import ElectricBoltIcon from "@mui/icons-material/ElectricBolt";
-import SentimentSatisfiedAltIcon from "@mui/icons-material/SentimentSatisfiedAlt";
+import VerifiedUserOutlinedIcon from "@mui/icons-material/VerifiedUserOutlined";
+import SecurityIcon from "@mui/icons-material/Security";
+import PaymentsIcon from "@mui/icons-material/Payments";
+import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
+import LocationOnIcon from "@mui/icons-material/LocationOn";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
+import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
+import HealthAndSafetyOutlinedIcon from "@mui/icons-material/HealthAndSafetyOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import { Footer } from "@/components/layout/Footer";
+import { METRO_CITIES } from "@/lib/constants";
+
+const PILLARS = [
+  {
+    icon: VerifiedUserOutlinedIcon,
+    title: "KYC-Checked Local Technicians",
+    body: "Every technician goes through identity verification and Prayagraj locality onboarding before receiving live customer bookings.",
+  },
+  {
+    icon: ReceiptLongOutlinedIcon,
+    title: "Upfront Rate-Card Pricing",
+    body: "Browse transparent service rates, scope inclusions, and duration estimates upfront—and pay securely after work completion.",
+  },
+  {
+    icon: SecurityIcon,
+    title: "Start & Completion OTP Checks",
+    body: "Customers verify arrival with a 4-digit start OTP and confirm completion with an end OTP for clean accountability.",
+  },
+  {
+    icon: SupportAgentOutlinedIcon,
+    title: "Prayagraj Support & Rework Desk",
+    body: "Need help with a slot change, inspection scope, or follow-up check? Reach our local support team by phone or email.",
+  },
+];
+
+const WORKFLOW_STEPS = [
+  {
+    step: "01",
+    title: "Choose a Fixed-Scope Service",
+    detail: "Pick from Electrical, Plumbing, Cleaning, AC & Appliances, Carpentry, Painting, or Pest Control.",
+  },
+  {
+    step: "02",
+    title: "Pick Your Prayagraj Area & Slot",
+    detail: "Select Civil Lines, Tagore Town, Allahpur, Katra, Naini, Jhunsi, or your pin code and preferred window.",
+  },
+  {
+    step: "03",
+    title: "Verify Arrival via OTP & Pay",
+    detail: "Track live job state in My Bookings, share start/end OTP with the technician, and pay cleanly post-service.",
+  },
+];
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-brand-bg">
-      {/* Hero Section */}
-      <section className="bg-brand-black text-white py-16 px-4 sm:px-6 border-b border-gray-800 text-center relative overflow-hidden">
-        <div className="max-w-4xl mx-auto space-y-4">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-amber-500/20 text-amber-300 text-xs font-bold rounded-full border border-amber-500/30">
-            About Homies
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
-            Standardizing Home Services with Trust, Transparency & AI
-          </h1>
-          <p className="text-sm sm:text-base text-gray-300 max-w-2xl mx-auto leading-relaxed">
-            Founded in Prayagraj, Homies is building India&apos;s most reliable doorstep technician network. From instant electrician dispatch to AI property health assessments, we ensure safety and price integrity in every home.
-          </p>
+    <div className="min-h-screen bg-canvas text-ink flex flex-col">
+      {/* Hero Banner */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#0F766E] via-[#0B5E58] to-[#112A36] text-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16 relative z-10">
+          <div className="max-w-3xl space-y-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-bold tracking-wide text-[#A7F3D0]">
+              <LocationOnIcon style={{ fontSize: 15 }} className="text-[#F4B544]" />
+              Prayagraj Home Services Network
+            </span>
+            <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12]">
+              Ghar ke kaam, ab aasaan.
+            </h1>
+            <p className="text-sm sm:text-base text-white/85 leading-relaxed max-w-2xl">
+              Homies connects households across Prayagraj with local electricians, plumbers, AC technicians,
+              cleaners, carpenters, painters, and pest-control specialists—with upfront pricing, OTP-verified visits,
+              and local customer support.
+            </p>
+            <div className="pt-2 flex flex-wrap gap-3">
+              <Link
+                href="/services"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#F4B544] hover:bg-[#e5a835] text-[#102029] text-sm font-bold shadow-sm transition-colors"
+              >
+                <span>Browse Services</span>
+                <ArrowForwardIcon style={{ fontSize: 16 }} />
+              </Link>
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/20 border border-white/25 text-white text-sm font-semibold transition-colors"
+              >
+                <span>Contact Support</span>
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Main Content Container */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-16">
-        
-        {/* Core Pillars */}
-        <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              <ElectricBoltIcon />
-            </div>
-            <h3 className="text-base font-extrabold text-text-primary">Instant Upfront Pricing</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              No hidden fees or unexpected surge charges. See exact labor costs before booking.
-            </p>
-          </div>
-
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <VerifiedIcon />
-            </div>
-            <h3 className="text-base font-extrabold text-text-primary">100% Verified Partners</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Every electrician, plumber, and technician undergoes Aadhaar KYC and background checks.
-            </p>
-          </div>
-
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <ShieldIcon />
-            </div>
-            <h3 className="text-base font-extrabold text-text-primary">30-Day Guarantee</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Includes ₹10,000 property damage insurance and a 30-day rework warranty on all jobs.
-            </p>
-          </div>
-
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              <SentimentSatisfiedAltIcon />
-            </div>
-            <h3 className="text-base font-extrabold text-text-primary">AI Diagnostics</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Our Gemini AI complaint assistant accurately diagnoses faults and estimates required parts.
-            </p>
-          </div>
-        </section>
-
-        {/* Our Story */}
-        <section className="bg-white border border-brand-border rounded-3xl p-8 sm:p-12 shadow-xs grid md:grid-cols-2 gap-8 items-center">
-          <div className="space-y-4">
-            <span className="text-xs font-black uppercase text-amber-600 tracking-wider">Our Journey</span>
-            <h2 className="text-2xl sm:text-3xl font-black text-text-primary leading-tight">
-              Solving the Home Service Crisis in Tier 2 & 3 Cities
-            </h2>
-            <p className="text-xs sm:text-sm text-text-muted leading-relaxed">
-              For decades, households in cities like Prayagraj struggled with unpunctual mechanics, arbitrary pricing, and unverified strangers entering homes.
-            </p>
-            <p className="text-xs sm:text-sm text-text-muted leading-relaxed">
-              Homies was founded to create a unified platform where customers get standardized pricing and real-time tracking, while skilled local technicians earn dignified, steady livelihoods with digital empowerment.
-            </p>
-          </div>
-
-          <div className="bg-brand-bg rounded-2xl p-6 border border-brand-border space-y-4">
-            <h3 className="text-base font-bold text-text-primary">Our Impact in Numbers</h3>
-            <div className="grid grid-cols-2 gap-4 pt-2">
-              <div className="p-4 bg-white rounded-xl border border-brand-border">
-                <p className="text-2xl font-black text-brand-black">10,000+</p>
-                <p className="text-[11px] text-text-muted font-medium mt-0.5">Homes Serviced</p>
-              </div>
-              <div className="p-4 bg-white rounded-xl border border-brand-border">
-                <p className="text-2xl font-black text-emerald-600">300+</p>
-                <p className="text-[11px] text-text-muted font-medium mt-0.5">Active Partners</p>
-              </div>
-              <div className="p-4 bg-white rounded-xl border border-brand-border">
-                <p className="text-2xl font-black text-indigo-600">4.87 / 5</p>
-                <p className="text-[11px] text-text-muted font-medium mt-0.5">Avg Rating</p>
-              </div>
-              <div className="p-4 bg-white rounded-xl border border-brand-border">
-                <p className="text-2xl font-black text-amber-600">&lt; 45 min</p>
-                <p className="text-[11px] text-text-muted font-medium mt-0.5">Avg Arrival SLA</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="bg-slate-900 text-white rounded-3xl p-8 sm:p-10 text-center space-y-4">
-          <h2 className="text-2xl font-black text-white">Ready to Experience Homies?</h2>
-          <p className="text-xs sm:text-sm text-gray-300 max-w-xl mx-auto">
-            Book certified electricians, plumbers, AC service experts, and deep cleaners with a single tap.
+      {/* Core Standards */}
+      <section className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-10 sm:py-12">
+        <div className="mb-6">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-ink tracking-tight">
+            Built Around Everyday Reliability
+          </h2>
+          <p className="text-sm text-ink-secondary mt-1">
+            Practical safeguards across discovery, booking, doorstep work, and post-visit support.
           </p>
-          <div className="pt-2">
-            <Link
-              href="/services"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-md"
-            >
-              Browse Services <ArrowForwardIcon style={{ fontSize: 16 }} />
-            </Link>
-          </div>
-        </section>
+        </div>
 
-      </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {PILLARS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="bg-surface border border-line rounded-2xl p-5 shadow-card flex flex-col gap-3"
+              >
+                <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center">
+                  <Icon style={{ fontSize: 20 }} />
+                </div>
+                <h3 className="font-display text-base font-bold text-ink leading-snug">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-ink-secondary leading-relaxed">
+                  {item.body}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* How Homies Works + Prayagraj Zones */}
+      <section className="max-w-6xl mx-auto w-full px-4 sm:px-6 pb-10 sm:pb-12 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7 bg-surface border border-line rounded-2xl p-6 shadow-card space-y-5">
+          <div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-ink">
+              How Homies Works
+            </h2>
+            <p className="text-xs text-ink-secondary mt-0.5">
+              Book trusted home maintenance in three straightforward steps.
+            </p>
+          </div>
+          <div className="space-y-4">
+            {WORKFLOW_STEPS.map((item) => (
+              <div
+                key={item.step}
+                className="flex items-start gap-3.5 p-3.5 rounded-xl bg-elevated/70 border border-line"
+              >
+                <span className="shrink-0 w-8 h-8 rounded-lg bg-primary-cta text-white font-display text-xs font-extrabold flex items-center justify-center">
+                  {item.step}
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-ink">{item.title}</h3>
+                  <p className="text-xs text-ink-secondary mt-0.5 leading-relaxed">{item.detail}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 space-y-5">
+          {/* Active Prayagraj Zones */}
+          <div className="bg-surface border border-line rounded-2xl p-6 shadow-card space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold text-ink">
+                Prayagraj Service Zones
+              </h2>
+              <Link href="/services" className="text-xs font-semibold text-primary hover:underline">
+                View Catalog
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {METRO_CITIES.map((zone) => (
+                <Link
+                  key={zone.city + zone.pincode}
+                  href="/services"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-elevated border border-line hover:border-primary/40 text-xs font-medium text-ink transition-colors"
+                >
+                  <LocationOnIcon style={{ fontSize: 13 }} className="text-primary" />
+                  <span>{zone.city}</span>
+                  <span className="text-ink-muted">({zone.pincode})</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+
+          {/* Direct Support & Tools */}
+          <div className="bg-surface border border-line rounded-2xl p-6 shadow-card space-y-3.5">
+            <h2 className="font-display text-base font-bold text-ink">
+              Customer Help Desk &amp; Tools
+            </h2>
+            <div className="space-y-2 text-xs text-ink-secondary">
+              <a
+                href="tel:+919198065478"
+                className="flex items-center gap-2 font-semibold text-ink hover:text-primary transition-colors"
+              >
+                <PhoneOutlinedIcon style={{ fontSize: 16 }} className="text-primary" />
+                <span>+91 91980 65478 (07:00 AM – 10:00 PM)</span>
+              </a>
+              <a
+                href="mailto:rayaraservices@gmail.com"
+                className="flex items-center gap-2 font-semibold text-ink hover:text-primary transition-colors"
+              >
+                <EmailOutlinedIcon style={{ fontSize: 16 }} className="text-primary" />
+                <span>rayaraservices@gmail.com</span>
+              </a>
+            </div>
+
+            <div className="pt-2 border-t border-line flex flex-wrap gap-2">
+              <Link
+                href="/health-card"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-tint text-primary text-xs font-bold hover:opacity-90 transition-opacity"
+              >
+                <HealthAndSafetyOutlinedIcon style={{ fontSize: 15 }} />
+                <span>Home Health Card</span>
+              </Link>
+              <Link
+                href="/worker/register"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-elevated border border-line hover:border-primary/40 text-ink text-xs font-semibold transition-colors"
+              >
+                <PaymentsIcon style={{ fontSize: 15 }} className="text-primary" />
+                <span>Join as Technician</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Mobile app renders Footer inside About; desktop already renders it in CustomerLayout */}
+      <Footer className="md:hidden mt-auto" />
     </div>
   );
 }

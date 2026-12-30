@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useId, useRef } from "react";
 import { clsx } from "clsx";
 import CloseIcon from "@mui/icons-material/Close";
+import { useDialogAccessibility } from "@/lib/use-focus-trap";
 
 interface ModalProps {
   isOpen: boolean;
@@ -31,21 +32,10 @@ export const Modal: React.FC<ModalProps> = ({
   hideCloseButton = false,
 }) => {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => { document.body.style.overflow = ""; };
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", handleEsc);
-    return () => document.removeEventListener("keydown", handleEsc);
-  }, [onClose]);
+  useDialogAccessibility(isOpen, onClose, dialogRef);
 
   if (!isOpen) return null;
 
@@ -60,19 +50,31 @@ export const Modal: React.FC<ModalProps> = ({
 
       {/* Dialog */}
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : "Dialog"}
+        tabIndex={-1}
         className={clsx(
-          "relative w-full bg-white rounded-2xl shadow-2xl animate-slide-up",
+          "relative w-full max-h-[92dvh] overflow-y-auto bg-surface border border-line rounded-2xl shadow-2xl animate-slide-up outline-none",
           sizeClasses[size]
         )}
       >
         {/* Header */}
         {(title || !hideCloseButton) && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-brand-border">
-            {title && <h2 className="text-lg font-bold text-text-primary">{title}</h2>}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-line">
+            {title && (
+              <h2 id={titleId} className="text-lg font-bold text-ink">
+                {title}
+              </h2>
+            )}
             {!hideCloseButton && (
               <button
+                type="button"
+                aria-label="Close dialog"
                 onClick={onClose}
-                className="ml-auto p-1.5 rounded-lg hover:bg-gray-100 text-text-muted hover:text-text-primary transition-colors"
+                className="ml-auto p-2 rounded-lg hover:bg-elevated text-ink-muted hover:text-ink transition-colors"
               >
                 <CloseIcon fontSize="small" />
               </button>
@@ -85,7 +87,7 @@ export const Modal: React.FC<ModalProps> = ({
 
         {/* Footer */}
         {footer && (
-          <div className="px-6 py-4 border-t border-brand-border bg-gray-50 rounded-b-2xl">
+          <div className="px-6 py-4 border-t border-line bg-elevated rounded-b-2xl">
             {footer}
           </div>
         )}

@@ -47,10 +47,10 @@ export const Input: React.FC<InputProps> = ({
         <input
           id={inputId}
           className={clsx(
-            "w-full border rounded-xl py-2.5 text-sm text-text-primary placeholder:text-text-muted",
-            "bg-white transition-all duration-200 outline-none",
-            "focus:border-accent-indigo focus:ring-3 focus:ring-accent-indigo-light",
-            error ? "border-accent-red ring-2 ring-accent-red-light" : "border-brand-border",
+            "w-full border rounded-xl py-2.5 text-sm text-ink placeholder:text-ink-muted",
+            "bg-elevated transition-all duration-200 outline-none",
+            "focus:border-primary focus:ring-2 focus:ring-primary/25",
+            error ? "border-accent-red ring-2 ring-accent-red-light" : "border-line",
             leftAdornment ? "pl-10" : "pl-4",
             rightAdornment ? "pr-10" : "pr-4",
             className

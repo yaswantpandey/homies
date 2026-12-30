@@ -1,65 +1,50 @@
+"use client";
+
 import React from "react";
-import VerifiedIcon from "@mui/icons-material/Verified";
-import SecurityIcon from "@mui/icons-material/Security";
-import StarIcon from "@mui/icons-material/Star";
-import SupportAgentIcon from "@mui/icons-material/SupportAgent";
-import CurrencyRupeeIcon from "@mui/icons-material/CurrencyRupee";
-import ReplayIcon from "@mui/icons-material/Replay";
+import VerifiedUserOutlinedIcon from "@mui/icons-material/VerifiedUserOutlined";
+import CurrencyRupeeOutlinedIcon from "@mui/icons-material/CurrencyRupeeOutlined";
+import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
+import SecurityOutlinedIcon from "@mui/icons-material/SecurityOutlined";
 
 const TRUST_POINTS = [
   {
-    icon: <VerifiedIcon style={{ fontSize: 28 }} className="text-accent-emerald" />,
-    title: "Verified Professionals",
-    desc: "Government ID + skill test + background check mandatory",
+    icon: <VerifiedUserOutlinedIcon style={{ fontSize: 20 }} />,
+    title: "Background-Verified Pros",
+    desc: "ID & skill-screened local specialists across Prayagraj",
   },
   {
-    icon: <CurrencyRupeeIcon style={{ fontSize: 28 }} className="text-accent-indigo" />,
-    title: "Transparent Pricing",
-    desc: "Fixed prices shown upfront — zero hidden charges",
+    icon: <SecurityOutlinedIcon style={{ fontSize: 20 }} />,
+    title: "Up to ₹10,000 Protection",
+    desc: "30-day free rework coverage + service damage protection",
   },
   {
-    icon: <SecurityIcon style={{ fontSize: 28 }} className="text-yellow-500" />,
-    title: "₹10L Service Guarantee",
-    desc: "Damage protection on every job we send a technician for",
+    icon: <CurrencyRupeeOutlinedIcon style={{ fontSize: 20 }} />,
+    title: "Upfront Rate Card",
+    desc: "Transparent pricing & clear exclusions before you book",
   },
   {
-    icon: <ReplayIcon style={{ fontSize: 28 }} className="text-blue-500" />,
-    title: "Free Re-visit",
-    desc: "Issues within warranty period fixed at zero cost",
+    icon: <SupportAgentOutlinedIcon style={{ fontSize: 20 }} />,
+    title: "Local Help Desk",
+    desc: "Open 7 AM – 10 PM daily · +91 91980 65478",
   },
-  {
-    icon: <StarIcon style={{ fontSize: 28 }} className="text-accent-amber" />,
-    title: "4.8★ Average Rating",
-    desc: "Rated by 2M+ verified customers across India",
-  },
-  {
-    icon: <SupportAgentIcon style={{ fontSize: 28 }} className="text-purple-500" />,
-    title: "24/7 Support",
-    desc: "Phone, chat, and in-app SOS — always available",
-  },
-];
+] as const;
 
 export function TrustBar() {
   return (
-    <section className="py-12 md:py-16 bg-brand-bg border-y border-brand-border">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        <div className="text-center mb-10">
-          <h2 className="text-2xl md:text-3xl font-extrabold text-text-primary">
-            Why 2 million+ customers trust HomiesApp
-          </h2>
-          <p className="text-text-secondary text-sm mt-2">
-            Built on safety, transparency, and quality — every single time
-          </p>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {TRUST_POINTS.map((point) => (
-            <div
-              key={point.title}
-              className="flex flex-col items-center text-center p-4 rounded-2xl bg-white border border-brand-border hover:shadow-card transition-all duration-200 hover:-translate-y-0.5"
-            >
-              <div className="mb-3">{point.icon}</div>
-              <h3 className="text-xs font-bold text-text-primary mb-1 leading-tight">{point.title}</h3>
-              <p className="text-[11px] text-text-muted leading-snug">{point.desc}</p>
+    <section className="max-w-7xl mx-auto px-3 sm:px-6 py-2 md:py-4">
+      <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-card">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+          {TRUST_POINTS.map((item) => (
+            <div key={item.title} className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0">
+                {item.icon}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-ink">{item.title}</p>
+                <p className="text-[11px] sm:text-xs text-ink-secondary leading-snug mt-0.5">
+                  {item.desc}
+                </p>
+              </div>
             </div>
           ))}
         </div>

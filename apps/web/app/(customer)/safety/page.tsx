@@ -68,7 +68,7 @@ export default function SafetyPage() {
           <section className="space-y-2">
             <h2 className="text-base font-extrabold text-text-primary">Emergency Incident Support</h2>
             <p>
-              In case of any safety concern or technical emergency during a job, tap the SOS button in your order tracking screen or call our priority hotline immediately at <strong>+91 98765 43210</strong>.
+              In case of any safety concern or technical emergency during a job, tap the SOS button in your order tracking screen or call our priority hotline immediately at <a href="tel:+919198065478" className="text-brand-black font-bold underline">+91 91980 65478</a>.
             </p>
           </section>
         </div>

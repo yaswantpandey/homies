@@ -1,179 +1,181 @@
 "use client";
 
-import React, { useRef } from "react";
+import React from "react";
 import Link from "next/link";
 import StarIcon from "@mui/icons-material/Star";
-import AccessTimeIcon from "@mui/icons-material/AccessTime";
-import LocalOfferIcon from "@mui/icons-material/LocalOffer";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import AddShoppingCartIcon from "@mui/icons-material/AddShoppingCart";
-import CheckIcon from "@mui/icons-material/Check";
-
-import { SERVICES } from "@/lib/constants";
+import AddIcon from "@mui/icons-material/Add";
+import RemoveIcon from "@mui/icons-material/Remove";
+import FavoriteIcon from "@mui/icons-material/Favorite";
+import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
+import { useLiveCatalog } from "@/lib/use-catalog";
 import { useCartStore } from "@/lib/store";
-import { Badge } from "@/components/ui/Badge";
+import type { Service } from "@/lib/types";
 
-const mostBooked = SERVICES.filter((s) => s.isMostBooked);
+function formatReviewCount(count: number): string {
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(1)}k`;
+  }
+  return String(count);
+}
 
 export function MostBookedCarousel() {
-  const [mounted, setMounted] = React.useState(false);
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+  const { services } = useLiveCatalog();
+  const popular = services.filter((s) => s.isMostBooked).slice(0, 8);
+  const { items, addItem, updateQty, wishlistIds, toggleWishlist } = useCartStore();
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const { items, addItem, updateQty } = useCartStore();
-
-  const scroll = (dir: "left" | "right") => {
-    if (!scrollRef.current) return;
-    scrollRef.current.scrollBy({ left: dir === "left" ? -320 : 320, behavior: "smooth" });
-  };
+  const getQty = (id: string) => items.find((i) => i.service.id === id)?.quantity ?? 0;
 
   return (
-    <section className="py-12 md:py-16 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-2xl md:text-3xl font-extrabold text-text-primary">Most Booked Services</h2>
-            <p className="text-text-secondary text-sm mt-1">Trusted by millions — top picks in your city</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => scroll("left")}
-              className="p-2 rounded-xl border border-brand-border hover:border-brand-black hover:bg-gray-50 transition-all"
-            >
-              <ChevronLeftIcon />
-            </button>
-            <button
-              onClick={() => scroll("right")}
-              className="p-2 rounded-xl border border-brand-border hover:border-brand-black hover:bg-gray-50 transition-all"
-            >
-              <ChevronRightIcon />
-            </button>
-          </div>
+    <section id="popular-services" className="max-w-7xl mx-auto px-3 sm:px-6 py-3 md:py-5">
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <h2 className="font-display text-sm sm:text-lg font-bold text-ink tracking-tight">
+            Popular Services
+          </h2>
+          <p className="text-[11px] sm:text-xs text-ink-secondary">
+            Most booked home care across Prayagraj
+          </p>
         </div>
-
-        {/* Carousel */}
-        <div
-          ref={scrollRef}
-          className="flex gap-4 overflow-x-auto scrollbar-hide pb-4 -mb-4"
-          style={{ scrollSnapType: "x mandatory" }}
+        <Link
+          href="/services"
+          className="text-xs sm:text-sm font-semibold text-primary hover:underline shrink-0"
         >
-          {mostBooked.map((service) => {
-            const cartItem = mounted ? items.find((i) => i.service.id === service.id) : undefined;
-            const qty = cartItem?.quantity ?? 0;
-            const discount = service.discountedPrice
-              ? Math.round(((service.basePrice - service.discountedPrice) / service.basePrice) * 100)
-              : 0;
+          See All →
+        </Link>
+      </div>
 
-            return (
-              <div
-                key={service.id}
-                className="flex-shrink-0 w-72 bg-white border border-brand-border rounded-2xl overflow-hidden hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-250 group"
-                style={{ scrollSnapAlign: "start" }}
-              >
-                {/* Image Area */}
-                <div className="relative h-40 bg-slate-900 overflow-hidden">
-                  {service.imageUrl ? (
-                    <img
-                      src={service.imageUrl}
-                      alt={service.name}
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center opacity-20">
-                      <span className="text-7xl font-black text-gray-400">
-                        {service.category[0].toUpperCase()}
-                      </span>
-                    </div>
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
-                  {discount > 0 && (
-                    <div className="absolute top-3 left-3 z-10">
-                      <Badge variant="danger" size="sm">
-                        <LocalOfferIcon style={{ fontSize: 11 }} /> {discount}% OFF
-                      </Badge>
-                    </div>
-                  )}
-                  <div className="absolute top-3 right-3 z-10">
-                    <Badge variant="success" size="sm" dot>Most Booked</Badge>
-                  </div>
-                </div>
-
-                {/* Content */}
-                <div className="p-4">
-                  <Link href={`/services/${service.category}`}>
-                    <h3 className="font-bold text-text-primary text-sm leading-tight mb-2 group-hover:text-accent-indigo transition-colors line-clamp-2">
-                      {service.name}
-                    </h3>
-                  </Link>
-
-                  {/* Rating + Duration */}
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="flex items-center gap-1">
-                      <StarIcon className="text-accent-amber" style={{ fontSize: 14 }} />
-                      <span className="text-xs font-bold text-text-primary">{service.rating}</span>
-                      <span className="text-xs text-text-muted">({(service.reviewCount / 1000).toFixed(1)}K)</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-text-muted">
-                      <AccessTimeIcon style={{ fontSize: 12 }} />
-                      <span className="text-xs">{service.duration} min</span>
-                    </div>
-                  </div>
-
-                  {/* Price + Add to Cart */}
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-base font-extrabold text-text-primary">
-                          ₹{(service.discountedPrice ?? service.basePrice).toLocaleString("en-IN")}
-                        </span>
-                        {service.discountedPrice && (
-                          <span className="text-xs text-text-muted line-through">
-                            ₹{service.basePrice.toLocaleString("en-IN")}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-text-muted">onwards</p>
-                    </div>
-
-                    {/* Add/Counter Button */}
-                    {qty === 0 ? (
-                      <button
-                        onClick={() => addItem(service)}
-                        className="flex items-center gap-1.5 px-3 py-2 bg-accent-indigo-light text-accent-indigo border border-accent-indigo/30 rounded-xl text-xs font-bold hover:bg-accent-indigo hover:text-white transition-all"
-                      >
-                        <AddShoppingCartIcon style={{ fontSize: 14 }} />
-                        Add
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-0 border border-accent-indigo rounded-xl overflow-hidden">
-                        <button
-                          onClick={() => updateQty(service.id, -1)}
-                          className="px-2.5 py-2 text-accent-indigo hover:bg-accent-indigo-light transition-colors text-sm font-bold"
-                        >
-                          −
-                        </button>
-                        <span className="px-2.5 py-2 text-sm font-bold text-text-primary bg-white min-w-[28px] text-center">
-                          {qty}
-                        </span>
-                        <button
-                          onClick={() => updateQty(service.id, 1)}
-                          className="px-2.5 py-2 text-accent-indigo hover:bg-accent-indigo-light transition-colors text-sm font-bold"
-                        >
-                          +
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      {/* Horizontal swipeable row on mobile matching Showcase, 4-col grid on desktop */}
+      <div className="flex md:grid md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 overflow-x-auto no-scrollbar pb-1 snap-x snap-mandatory">
+        {popular.map((service) => (
+          <PopularServiceCard
+            key={service.id}
+            service={service}
+            qty={getQty(service.id)}
+            wished={wishlistIds.includes(service.id)}
+            onAdd={() => addItem(service)}
+            onInc={() => updateQty(service.id, 1)}
+            onDec={() => updateQty(service.id, -1)}
+            onToggleWish={() => toggleWishlist(service.id)}
+          />
+        ))}
       </div>
     </section>
+  );
+}
+
+function PopularServiceCard({
+  service,
+  qty,
+  wished,
+  onAdd,
+  onInc,
+  onDec,
+  onToggleWish,
+}: {
+  service: Service;
+  qty: number;
+  wished: boolean;
+  onAdd: () => void;
+  onInc: () => void;
+  onDec: () => void;
+  onToggleWish: () => void;
+}) {
+  const price = service.discountedPrice ?? service.basePrice;
+  const hasDiscount = !!service.discountedPrice && service.discountedPrice < service.basePrice;
+  const summaryLine = service.inclusions.slice(0, 2).join(" · ");
+
+  return (
+    <div className="w-[200px] sm:w-[228px] md:w-auto shrink-0 snap-start bg-surface border border-line rounded-2xl overflow-hidden flex flex-col justify-between shadow-card hover:shadow-card-hover hover:border-primary/35 transition-all group min-w-0">
+      <div>
+        {/* 4:3 Image Thumbnail */}
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-elevated">
+          <Link href={`/service/${service.id}`} className="block w-full h-full">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={service.imageUrl}
+              alt={service.name}
+              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+            />
+          </Link>
+          <button
+            type="button"
+            onClick={onToggleWish}
+            aria-label={wished ? `Remove ${service.name} from saved` : `Save ${service.name}`}
+            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-surface/90 dark:bg-surface/85 border border-line flex items-center justify-center text-ink-secondary hover:text-status-error shadow-xs transition-colors"
+          >
+            {wished ? (
+              <FavoriteIcon className="text-status-error" style={{ fontSize: 16 }} />
+            ) : (
+              <FavoriteBorderIcon style={{ fontSize: 16 }} />
+            )}
+          </button>
+        </div>
+
+        {/* Details */}
+        <div className="p-3 sm:p-3.5">
+          <Link href={`/service/${service.id}`} className="block">
+            <h3 className="text-sm font-bold text-ink leading-snug line-clamp-1 group-hover:text-primary transition-colors">
+              {service.name}
+            </h3>
+          </Link>
+
+          <div className="flex items-baseline gap-1.5 mt-1 flex-wrap">
+            <span className="text-sm font-bold text-ink">₹{price}</span>
+            {hasDiscount && (
+              <span className="text-[11px] text-ink-secondary line-through">
+                ₹{service.basePrice}
+              </span>
+            )}
+            <span className="text-xs text-ink-secondary">
+              · approx. {service.duration} min
+            </span>
+          </div>
+
+          <p className="text-[11px] text-ink-secondary line-clamp-1 mt-1">
+            {summaryLine}
+          </p>
+
+          <div className="flex items-center gap-1 mt-2 text-[11px] font-medium text-ink-secondary">
+            <StarIcon className="text-accent" style={{ fontSize: 14 }} />
+            <span className="font-semibold text-ink">{service.rating.toFixed(1)}</span>
+            <span>({formatReviewCount(service.reviewCount)})</span>
+            <span>· Verified</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Action */}
+      <div className="px-3 pb-3 sm:px-3.5 sm:pb-3.5 pt-0.5">
+        {qty === 0 ? (
+          <button
+            type="button"
+            onClick={onAdd}
+            className="w-full min-h-[38px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-xs rounded-xl transition-colors active:scale-[0.98]"
+          >
+            Add
+          </button>
+        ) : (
+          <div className="w-full min-h-[38px] bg-primary-cta text-white rounded-xl flex items-center justify-between px-2 font-bold text-xs">
+            <button
+              type="button"
+              onClick={onDec}
+              aria-label={`Decrease quantity for ${service.name}`}
+              className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center transition-colors"
+            >
+              <RemoveIcon style={{ fontSize: 15 }} />
+            </button>
+            <span>{qty}</span>
+            <button
+              type="button"
+              onClick={onInc}
+              aria-label={`Increase quantity for ${service.name}`}
+              className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center transition-colors"
+            >
+              <AddIcon style={{ fontSize: 15 }} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
