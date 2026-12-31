@@ -5,7 +5,7 @@ import type { Session, User as SupabaseUser } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient, hasSupabasePublicConfig } from "@/lib/supabase";
 import { useAuthStore, type LoginMethod } from "@/lib/store";
 import { isServerAuthReady } from "@/lib/server-health";
-import type { MembershipTier, User } from "@/lib/types";
+import type { HealthCardData, MembershipTier, User } from "@/lib/types";
 
 export interface AuthSessionUser {
   uid: string;
@@ -78,6 +78,7 @@ function buildFallbackUser(wrapped: AuthSessionUser, prev?: User | null): User {
     email: (sameUser && prev?.email) || wrapped.email || undefined,
     membership: (sameUser && prev?.membership) || "FREE",
     notifications: sameUser ? prev?.notifications : undefined,
+    healthCard: sameUser ? prev?.healthCard : undefined,
   };
 }
 
@@ -140,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 photoURL: p.photoURL ?? baseUser.photoURL,
                 membership: (p.membership as MembershipTier) || baseUser.membership,
                 notifications: p.notifications ?? baseUser.notifications,
+                healthCard: (p.healthCard as HealthCardData | undefined) ?? baseUser.healthCard,
               },
               token,
               method

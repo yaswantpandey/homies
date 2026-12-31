@@ -9,8 +9,9 @@ import WaterDropIcon from "@mui/icons-material/WaterDrop";
 import KitchenIcon from "@mui/icons-material/Kitchen";
 
 export const metadata: Metadata = {
-  title: "Smart Home Health Card | Homies Safety Pass",
-  description: "Generate your official Home Safety Pass in 2 minutes. Audit electrical, plumbing, and appliance risks for free.",
+  title: "AI Home Health Card | Homies Safety Pass",
+  description:
+    "Generate your AI Home Safety Pass in 2 minutes. Audit electrical, plumbing, and appliance risks with live Prayagraj technician matching.",
 };
 
 export default function HealthCardPage() {
@@ -21,17 +22,17 @@ export default function HealthCardPage() {
         {/* ── Page Hero Header ── */}
         <div className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] text-ink border border-line rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-card">
           <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-surface/85 border border-line text-primary text-xs font-bold shadow-xs">
-            <VerifiedIcon style={{ fontSize: 16 }} />
-            <span>Prayagraj Self-Audit Safety Pass</span>
+            <HealthAndSafetyIcon style={{ fontSize: 16 }} />
+            <span>AI Home Safety Pass · Prayagraj</span>
           </div>
 
           <h1 className="font-display text-2xl md:text-4xl font-extrabold text-ink tracking-tight">
-            Smart Home <span className="text-primary">Health Card &amp; Safety Pass</span>
+            AI Home <span className="text-primary">Health Card &amp; Safety Pass</span>
           </h1>
 
           <p className="text-ink-secondary text-sm md:text-base max-w-xl mx-auto leading-relaxed">
-            Instant 0–100 Safety Index self-audit across wiring, plumbing, and appliance upkeep
-            before costly breakdowns happen.
+            Instant 0–100 AI safety index across wiring, plumbing, and appliances — attach an
+            optional photo and get matched Prayagraj services in 2 minutes.
           </p>
 
           {/* Quick Metrics Bar */}

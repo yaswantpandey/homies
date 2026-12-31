@@ -6,6 +6,7 @@ import {
   isPlainObject,
   isValidEmail,
   sanitizeAddresses,
+  sanitizeHealthCard,
   sanitizePhotoUrl,
   sanitizeString,
 } from "@/lib/security";
@@ -89,6 +90,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid notification preferences" }, { status: 400 });
   }
 
+  const healthCard = sanitizeHealthCard(body.healthCard);
+  if ("healthCard" in body && healthCard === null) {
+    return NextResponse.json({ error: "Invalid Home Health Card payload" }, { status: 400 });
+  }
+
   try {
     const supabase = getSupabaseAdmin();
     if (!supabase) {
@@ -117,6 +123,7 @@ export async function POST(req: NextRequest) {
       ...(phone !== undefined ? { phone } : {}),
       ...(photoURL !== undefined ? { photo_url: photoURL } : {}),
       ...(notifications ? { notifications } : {}),
+      ...(healthCard ? { health_card: healthCard } : {}),
       updated_at: now,
     };
 
@@ -190,6 +197,17 @@ export async function PATCH(req: NextRequest) {
   if (notifications !== undefined) {
     dbUpdates.notifications = notifications;
     clientUpdates.notifications = notifications;
+  }
+
+  if ("healthCard" in body) {
+    const healthCard = sanitizeHealthCard(body.healthCard);
+    if (healthCard === null) {
+      return NextResponse.json({ error: "Invalid Home Health Card payload" }, { status: 400 });
+    }
+    if (healthCard !== undefined) {
+      dbUpdates.health_card = healthCard;
+      clientUpdates.healthCard = healthCard;
+    }
   }
 
   try {

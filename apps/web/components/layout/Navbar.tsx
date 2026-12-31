@@ -737,10 +737,15 @@ export function Navbar() {
               })}
               <Link
                 href="/health-card"
-                className="flex items-center gap-1.5 px-3 py-1.5 ml-auto rounded-lg text-xs font-bold text-primary bg-primary-tint hover:opacity-90 transition-opacity whitespace-nowrap"
+                className={clsx(
+                  "flex items-center gap-1.5 px-3 py-1.5 ml-auto rounded-lg text-xs font-bold border transition-all whitespace-nowrap",
+                  pathname.startsWith("/health-card")
+                    ? "bg-primary-cta text-white border-primary"
+                    : "text-primary bg-primary-tint border-primary/30 hover:bg-primary-cta hover:text-white"
+                )}
               >
                 <AutoAwesomeIcon style={{ fontSize: 14 }} />
-                Home Health Card
+                AI Health Card
               </Link>
             </nav>
           </div>
@@ -749,6 +754,19 @@ export function Navbar() {
         {/* Mobile Drawer Menu */}
         {isMobileMenuOpen && (
           <div className="md:hidden border-t border-line bg-surface text-ink animate-slide-up shadow-xl">
+            <div className="px-4 pt-3">
+              <Link
+                href="/health-card"
+                onClick={closeMobileMenu}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-primary-tint border border-primary/30 text-xs font-bold text-primary hover:bg-primary-cta hover:text-white transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <AutoAwesomeIcon style={{ fontSize: 16 }} />
+                  AI Home Health Card · Free Safety Audit
+                </span>
+                <span className="text-[11px] font-extrabold">Open →</span>
+              </Link>
+            </div>
             <nav className="p-4 grid grid-cols-2 gap-2">
               {NAV_CATEGORIES.map((cat) => (
                 <Link

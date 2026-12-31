@@ -2749,3 +2749,160 @@ test("125 firebase: root firebase.json, firestore.rules, and indexes manifest en
   );
   assert.ok(Array.isArray(idxManifest.indexes) && idxManifest.indexes.length >= 4);
 });
+
+test("126 ai/health-card: validates inputs & image magic bytes, matches live catalog services, and strips HTML", async () => {
+  const sec = load("lib/security.ts");
+  sec.aiRateLimiter.clear();
+  const supabase = createSupabaseMock({
+    services: {
+      s_mcb: { id: "s_mcb", name: "MCB Box Inspection", category: "electrical", base_price: 299, is_active: true },
+      s_ac: { id: "s_ac", name: "Split AC Jet Wash", category: "appliances", base_price: 599, discounted_price: 499, is_active: true },
+    },
+  });
+  const prevKey = process.env.GEMINI_API_KEY;
+  try {
+    process.env.GEMINI_API_KEY = "unit-test-gemini-key";
+    const api = load("app/api/ai/health-card/route.ts", {
+      "@/lib/security": sec,
+      "@/lib/supabase-admin": {
+        getSupabaseAdmin: () => supabase,
+        getSupabaseServerPublic: () => null,
+      },
+      "@google/genai": {
+        GoogleGenAI: class {
+          constructor() {
+            this.models = {
+              generateContent: async () => ({
+                text: JSON.stringify({
+                  aiSummary: "<script>alert(1)</script>MCB and AC need urgent service.",
+                  riskLevel: "high",
+                  seasonalTip: "<b>Check earthing</b> before summer.",
+                  priorityActions: [
+                    {
+                      title: "<b>MCB Check</b>",
+                      reason: "Frequent trips reported",
+                      urgency: "high",
+                      suggestedCategory: "electrical",
+                      suggestedServiceId: "s_mcb",
+                    },
+                  ],
+                }),
+              }),
+            };
+          }
+        },
+      },
+    });
+
+    // Reject spoofed executable masquerading as JPEG
+    const badPhoto = new File([new Uint8Array([0x4d, 0x5a, 0x90, 0x00])], "fake.jpg", {
+      type: "image/jpeg",
+    });
+    const badRes = await api.POST(
+      multipartRequest({
+        healthCard: JSON.stringify({
+          houseType: "apartment",
+          floors: 1,
+          rooms: 3,
+          propertyAge: 8,
+          wiringCondition: "good",
+          mcbStatus: "tripped",
+          earthing: "present",
+          pipelineAge: 5,
+          waterPump: false,
+          waterTankCondition: "good",
+          appliances: [],
+        }),
+        photo: badPhoto,
+      }, "203.0.113.70")
+    );
+    assert.equal(badRes.status, 415);
+
+    // Valid audit succeeds with HTML stripped and live catalog price resolved
+    const okRes = await api.POST(
+      request(
+        {
+          healthCard: {
+            houseType: "independent",
+            floors: 2,
+            rooms: 4,
+            propertyAge: 16,
+            wiringCondition: "poor",
+            mcbStatus: "tripped",
+            earthing: "absent",
+            pipelineAge: 10,
+            waterPump: true,
+            waterTankCondition: "average",
+            appliances: [{ type: "AC", brand: "Daikin", purchaseYear: 2020, lastServiceDate: "2022-05-01" }],
+            notes: "<img src=x>MCB heats up",
+          },
+        },
+        null,
+        "http://localhost/api/ai/health-card",
+        { "content-type": "application/json" }
+      )
+    );
+    assert.equal(okRes.status, 200);
+    assert.equal(okRes.body.success, true);
+    assert.equal(okRes.body.report.aiPowered, true);
+    assert.doesNotMatch(okRes.body.report.aiSummary, /[<>]/);
+    assert.doesNotMatch(okRes.body.healthCard.notes, /[<>]/);
+    assert.equal(okRes.body.report.priorityActions[0].suggestedServiceId, "s_mcb");
+    assert.equal(okRes.body.report.priorityActions[0].estimatedPriceMin, 299);
+    assert.equal(okRes.body.recommendedServices.length, 1);
+    assert.equal(okRes.headers["Cache-Control"], "private, no-store");
+  } finally {
+    process.env.GEMINI_API_KEY = prevKey;
+  }
+});
+
+test("127 profile: POST and PATCH validate and persist healthCard cleanly and reject invalid payloads", async () => {
+  const supabase = createSupabaseMock({
+    profiles: { "customer-1": { id: "customer-1", name: "Customer", account_status: "ACTIVE" } },
+  });
+  const api = load("app/api/profile/route.ts", {
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+
+  // Invalid enum rejected with 400
+  const bad = await api.PATCH(
+    request({
+      healthCard: {
+        houseType: "palace",
+        floors: 1,
+        rooms: 2,
+        propertyAge: 5,
+        wiringCondition: "good",
+        mcbStatus: "functional",
+        earthing: "present",
+        pipelineAge: 4,
+        waterPump: false,
+        waterTankCondition: "good",
+        appliances: [],
+      },
+    })
+  );
+  assert.equal(bad.status, 400);
+
+  // Valid Health Card persists into Postgres profiles.health_card
+  const validCard = {
+    houseType: "studio",
+    floors: 1,
+    rooms: 1,
+    propertyAge: 4,
+    wiringCondition: "good",
+    mcbStatus: "functional",
+    earthing: "present",
+    pipelineAge: 4,
+    waterPump: false,
+    waterTankCondition: "none",
+    appliances: [{ type: "AC", brand: "Voltas", purchaseYear: 2024 }],
+    safetyScore: 100,
+    alerts: [],
+  };
+  const ok = await api.PATCH(request({ healthCard: validCard }));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.updates.healthCard.houseType, "studio");
+  assert.equal(supabase.tables.get("profiles").get("customer-1").health_card.safetyScore, 100);
+});

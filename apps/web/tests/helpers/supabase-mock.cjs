@@ -608,6 +608,12 @@ function loadWebModule(file, imports = {}) {
     if (name === "@/lib/dead-letter") {
       return loadWebModule("lib/dead-letter.ts", imports);
     }
+    if (name === "@/lib/ai-shared") {
+      return loadWebModule("lib/ai-shared.ts", imports);
+    }
+    if (name === "@/lib/health-score") {
+      return loadWebModule("lib/health-score.ts", imports);
+    }
     if (name === "./location") {
       return loadWebModule("lib/location.ts", imports);
     }

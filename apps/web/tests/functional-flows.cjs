@@ -146,3 +146,72 @@ test("Recovery link opens the password form on the public origin behind a proxy"
   assert.equal(response.url, "https://homies.example/auth/update-password");
   assert.match(response.headers.get("Cache-Control"), /no-store/);
 });
+
+test("AI Health Card computes safety scores cleanly and saves across profile sessions", async () => {
+  const { calculateHealthScore } = load("lib/health-score.ts");
+  const breakdown = calculateHealthScore({
+    houseType: "studio",
+    floors: 1,
+    rooms: 1,
+    propertyAge: 6,
+    wiringCondition: "good",
+    mcbStatus: "functional",
+    earthing: "present",
+    pipelineAge: 5,
+    waterPump: false,
+    waterTankCondition: "none",
+    appliances: [
+      { type: "AC", brand: "Voltas", purchaseYear: 2021, lastServiceDate: "2022-05-01" },
+      { type: "Geyser", brand: "Havells", purchaseYear: 2020, lastServiceDate: "invalid-date" },
+    ],
+  });
+  assert.equal(Number.isFinite(breakdown.total), true);
+  assert.equal(breakdown.electrical, 40);
+  assert.equal(breakdown.plumbing, 30);
+  assert.ok(breakdown.findings.some((f) => f.category === "appliances"));
+  assert.ok(breakdown.findings.some((f) => f.category === "plumbing"));
+
+  const db = fixture();
+  const prevKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "";
+  try {
+    const healthApi = load("app/api/ai/health-card/route.ts", {
+      "@/lib/supabase-admin": {
+        getSupabaseAdmin: () => db,
+        getSupabaseServerPublic: () => null,
+      },
+      "@google/genai": { GoogleGenAI: class {} },
+    });
+    const auditReq = {
+      headers: new Headers({ "content-type": "application/json", "x-forwarded-for": "198.51.100.88" }),
+      json: async () => ({
+        healthCard: {
+          houseType: "apartment",
+          floors: 1,
+          rooms: 3,
+          propertyAge: 10,
+          wiringCondition: "average",
+          mcbStatus: "tripped",
+          earthing: "present",
+          pipelineAge: 8,
+          waterPump: false,
+          waterTankCondition: "good",
+          appliances: [],
+        },
+      }),
+    };
+    const audit = await healthApi.POST(auditReq);
+    assert.equal(audit.status, 200);
+    assert.equal(audit.body.report.aiPowered, false);
+    assert.ok(audit.body.report.priorityActions.length >= 1);
+
+    const profile = route("profile", db);
+    const saved = await profile.PATCH(request({ healthCard: audit.body.healthCard }));
+    assert.equal(saved.status, 200);
+    const reloaded = await profile.GET(request());
+    assert.equal(reloaded.status, 200);
+    assert.equal(reloaded.body.profile.healthCard.safetyScore, audit.body.breakdown.total);
+  } finally {
+    process.env.GEMINI_API_KEY = prevKey;
+  }
+});

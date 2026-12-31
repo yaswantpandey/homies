@@ -30,6 +30,11 @@ import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import { useFirebaseAuth } from "@/components/auth/AuthProvider";
 import { useAuthStore, useCartStore, useUIStore } from "@/lib/store";
 import { isServerAuthReady } from "@/lib/server-health";
+import { calculateHealthScore } from "@/lib/health-score";
+import {
+  HEALTH_CARD_UPDATED_EVENT,
+  resolveActiveHealthCard,
+} from "@/lib/health-card-storage";
 import {
   CATEGORIES,
   CITY_CONFIG,
@@ -38,7 +43,12 @@ import {
 import { useLiveCatalog } from "@/lib/use-catalog";
 import { getMembershipDiscountPercent } from "@/lib/pricing-helpers";
 import { addressPin, type Pin } from "@/lib/location";
-import type { Address, MembershipTier, NotificationPreferences } from "@/lib/types";
+import type {
+  Address,
+  HealthCardData,
+  MembershipTier,
+  NotificationPreferences,
+} from "@/lib/types";
 import { AccountServiceGrid } from "@/components/profile/AccountServiceGrid";
 import { ServiceMap } from "@/components/booking/ServiceMap";
 import { Modal } from "@/components/ui/Modal";
@@ -223,6 +233,26 @@ export default function UserProfilePage() {
   // Live bookings
   const [bookings, setBookings] = useState<BookingSummary[]>([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
+
+  // Saved AI Home Health Card
+  const [healthCard, setHealthCard] = useState<HealthCardData | null>(null);
+  useEffect(() => {
+    const syncCard = () => setHealthCard(resolveActiveHealthCard(user?.healthCard));
+    syncCard();
+    window.addEventListener(HEALTH_CARD_UPDATED_EVENT, syncCard);
+    window.addEventListener("storage", syncCard);
+    return () => {
+      window.removeEventListener(HEALTH_CARD_UPDATED_EVENT, syncCard);
+      window.removeEventListener("storage", syncCard);
+    };
+  }, [user?.healthCard]);
+
+  const healthBreakdown = useMemo(
+    () => (healthCard ? calculateHealthScore(healthCard) : null),
+    [healthCard]
+  );
+  const healthScore = healthCard?.safetyScore ?? healthBreakdown?.total ?? null;
+  const healthGrade = healthBreakdown?.grade ?? null;
 
   // Address modal state
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
@@ -628,9 +658,11 @@ export default function UserProfilePage() {
                 <HealthAndSafetyOutlinedIcon style={{ fontSize: 20 }} />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-bold text-ink">Home Health Card</p>
+                <p className="text-sm font-bold text-ink">AI Home Health Card</p>
                 <p className="text-xs text-ink-secondary mt-0.5 leading-snug">
-                  Track wiring, plumbing &amp; appliance safety scores
+                  {healthScore !== null && healthGrade
+                    ? `Active Score: ${healthScore}/100 (Grade ${healthGrade})`
+                    : "Run 2-min AI wiring, plumbing & appliance check"}
                 </p>
               </div>
             </Link>
@@ -1200,7 +1232,12 @@ export default function UserProfilePage() {
               >
                 <span className="flex items-center gap-2.5">
                   <HealthAndSafetyOutlinedIcon className="text-primary" style={{ fontSize: 18 }} />
-                  Home Health Card
+                  <span>
+                    AI Home Health Card
+                    {healthScore !== null && healthGrade
+                      ? ` · ${healthScore}/100 (${healthGrade})`
+                      : ""}
+                  </span>
                 </span>
                 <ArrowForwardIcon className="text-ink-secondary" style={{ fontSize: 15 }} />
               </Link>

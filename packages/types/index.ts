@@ -33,6 +33,7 @@ export interface User {
   membership: MembershipTier;
   avatarUrl?: string;
   notifications?: NotificationPreferences;
+  healthCard?: HealthCardData;
 }
 
 
@@ -89,6 +90,26 @@ export interface Booking {
   createdAt: string;
 }
 
+export interface HealthCardPriorityAction {
+  title: string;
+  reason: string;
+  urgency: "low" | "medium" | "high" | "emergency";
+  suggestedCategory: ServiceCategory;
+  suggestedServiceId?: string;
+  estimatedPriceMin?: number;
+  estimatedPriceMax?: number;
+}
+
+export interface AIHealthCardReport {
+  aiSummary: string;
+  riskLevel: "low" | "moderate" | "high" | "critical";
+  seasonalTip: string;
+  priorityActions: HealthCardPriorityAction[];
+  aiPowered: boolean;
+  analyzedAt: string;
+  photoAnalyzed?: boolean;
+}
+
 export interface HealthCardData {
   houseType: "apartment" | "villa" | "independent" | "studio";
   floors: number;
@@ -101,8 +122,10 @@ export interface HealthCardData {
   waterPump: boolean;
   waterTankCondition: "good" | "average" | "poor" | "none";
   appliances: ApplianceRecord[];
+  notes?: string;
   safetyScore?: number;
   alerts?: string[];
+  aiReport?: AIHealthCardReport;
 }
 
 export interface ApplianceRecord {

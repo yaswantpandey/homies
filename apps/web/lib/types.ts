@@ -12,6 +12,8 @@ export type {
   CartItem,
   Booking,
   HealthCardData,
+  HealthCardPriorityAction,
+  AIHealthCardReport,
   ApplianceRecord,
   WorkerProfile,
   Transaction,
