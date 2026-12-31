@@ -1,5 +1,7 @@
 package com.example.homiesapp.ui.profile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +33,7 @@ fun ProfileScreen(
     services: List<Service> = emptyList(),
     wishlistIds: List<String> = emptyList(),
     onOpenOrders: () -> Unit = {},
+    onOpenHealthCard: () -> Unit = {},
     onOpenLocation: () -> Unit = {},
     onServiceClick: (String) -> Unit = {},
     onAddToCart: (Service) -> Unit = {},
@@ -37,6 +41,8 @@ fun ProfileScreen(
     onAccountClick: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var showHelpDialog by remember { mutableStateOf(false) }
     val wishlistedServices = remember(services, wishlistIds) {
         wishlistIds.mapNotNull { id -> services.find { it.id == id } }
     }
@@ -160,11 +166,11 @@ fun ProfileScreen(
                         modifier = Modifier.weight(1f),
                     )
                     QuickHubTile(
-                        icon = Icons.Filled.WorkspacePremium,
-                        title = "Homies Plus",
-                        subtitle = user.membership.label,
-                        iconTint = Color(0xFFD97706),
-                        onClick = {},
+                        icon = Icons.Filled.Help,
+                        title = "Help & Care",
+                        subtitle = "Call / Email us",
+                        iconTint = FkBlue,
+                        onClick = { showHelpDialog = true },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -223,16 +229,61 @@ fun ProfileScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            // ─── Account Settings ─────────────────────────────────────────
-            SectionTitle("Account")
+            // ─── Account Settings & Support ───────────────────────────────
+            SectionTitle("Account & Help")
             ProfileMenuCard {
-                ProfileMenuRow(Icons.Filled.LocationOn, "Saved Addresses", "Manage your delivery addresses")
+                ProfileMenuRow(Icons.Filled.LocationOn, "Saved Addresses", "Manage your delivery addresses", onClick = onOpenLocation)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = BrandBorder)
                 ProfileMenuRow(Icons.Filled.Notifications, "Notifications", "Manage alerts & reminders")
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = BrandBorder)
-                ProfileMenuRow(Icons.Filled.HealthAndSafety, "Home Health Card", "View your property safety score")
+                ProfileMenuRow(Icons.Filled.HealthAndSafety, "AI Home Health Card", "Run your free property safety check", onClick = onOpenHealthCard)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = BrandBorder)
-                ProfileMenuRow(Icons.Filled.Help, "Help & Support", "Chat with us 24/7")
+                ProfileMenuRow(Icons.Filled.Help, "Help & Support", "+91 91980 65478 · rayaraservices@gmail.com", onClick = { showHelpDialog = true })
+            }
+
+            if (showHelpDialog) {
+                AlertDialog(
+                    onDismissRequest = { showHelpDialog = false },
+                    title = { Text("Homies Help & Support", fontWeight = FontWeight.ExtraBold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Prayagraj Customer Support (7 AM – 10 PM IST):", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("• Phone / WhatsApp: +91 91980 65478", fontSize = 13.sp)
+                            Text("• Email: rayaraservices@gmail.com", fontSize = 13.sp)
+                            Text("• Coverage: 30-day free rework warranty & ₹10,000 service protection.", fontSize = 12.sp, color = TextSecondary)
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                showHelpDialog = false
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:+919198065478")))
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = FkBlue),
+                        ) {
+                            Text("Call Support")
+                        }
+                    },
+                    dismissButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(
+                                onClick = {
+                                    showHelpDialog = false
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:rayaraservices@gmail.com")))
+                                    }
+                                }
+                            ) {
+                                Text("Email")
+                            }
+                            TextButton(onClick = { showHelpDialog = false }) {
+                                Text("Close")
+                            }
+                        }
+                    },
+                )
             }
 
             Spacer(Modifier.height(24.dp))
@@ -384,10 +435,12 @@ private fun ProfileMenuRow(
     title: String,
     subtitle: String,
     iconTint: Color = FkBlue,
+    onClick: () -> Unit = {},
 ) {
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

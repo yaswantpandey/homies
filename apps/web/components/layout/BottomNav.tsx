@@ -8,8 +8,8 @@ import { clsx } from "clsx";
 
 import HomeIcon from "@mui/icons-material/Home";
 import GridViewIcon from "@mui/icons-material/GridView";
+import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
 import EventNoteIcon from "@mui/icons-material/EventNote";
-import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 
 import { useAuthStore } from "@/lib/store";
@@ -31,15 +31,15 @@ export function BottomNav() {
   const isHomeActive = pathname === "/";
   const isCategoriesActive =
     pathname.startsWith("/services") || pathname.startsWith("/service/");
+  const isHealthCardActive = pathname.startsWith("/health-card");
   const isBookingsActive =
     pathname.startsWith("/orders") || pathname.startsWith("/booking");
-  const isHelpActive =
+  const isProfileActive =
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/profile") ||
     pathname.startsWith("/contact") ||
     pathname.startsWith("/safety") ||
-    pathname.startsWith("/refund") ||
-    pathname.startsWith("/blog");
-  const isProfileActive =
-    pathname.startsWith("/auth") || pathname.startsWith("/profile");
+    pathname.startsWith("/refund");
 
   const tabClass = (active: boolean) =>
     clsx(
@@ -79,7 +79,33 @@ export function BottomNav() {
           </span>
         </Link>
 
-        {/* 3. Bookings */}
+        {/* 3. AI Health Card (highlighted center spotlight) */}
+        <Link
+          href="/health-card"
+          aria-label="AI Home Health Card"
+          className="group flex flex-col items-center justify-center min-h-[48px] py-1 px-0.5 rounded-xl transition-transform active:scale-95"
+        >
+          <span
+            className={clsx(
+              "w-11 h-7 rounded-xl flex items-center justify-center shadow-xs transition-all",
+              isHealthCardActive
+                ? "bg-[#F4B544] text-[#172B3A] ring-2 ring-primary ring-offset-1 ring-offset-surface"
+                : "bg-[#F4B544] text-[#172B3A] group-hover:brightness-95"
+            )}
+          >
+            <HealthAndSafetyIcon style={{ fontSize: 20 }} />
+          </span>
+          <span
+            className={clsx(
+              "text-[10px] mt-0.5 leading-none whitespace-nowrap font-extrabold",
+              isHealthCardActive ? "text-primary" : "text-[#B45309] dark:text-[#F4B544]"
+            )}
+          >
+            Health Card
+          </span>
+        </Link>
+
+        {/* 4. Bookings */}
         <Link href="/orders" className={tabClass(isBookingsActive)}>
           <span className={pillClass(isBookingsActive)}>
             <EventNoteIcon style={{ fontSize: 20 }} />
@@ -89,20 +115,10 @@ export function BottomNav() {
           </span>
         </Link>
 
-        {/* 4. Help */}
-        <Link href="/contact" className={tabClass(isHelpActive)}>
-          <span className={pillClass(isHelpActive)}>
-            <HelpOutlineIcon style={{ fontSize: 20 }} />
-          </span>
-          <span className={clsx("text-[10px] mt-0.5 leading-none", isHelpActive ? "font-bold text-primary" : "font-medium")}>
-            Help
-          </span>
-        </Link>
-
-        {/* 5. Profile */}
+        {/* 5. Profile (includes Help & Support) */}
         <Link
-          href={user ? "/profile" : "/auth"}
-          aria-label={user ? `Profile (${user.name})` : "Profile"}
+          href="/profile"
+          aria-label={user ? `Profile (${user.name})` : "Profile and Help"}
           className={tabClass(isProfileActive)}
         >
           <span

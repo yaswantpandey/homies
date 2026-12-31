@@ -921,6 +921,13 @@ export default function UserProfilePage() {
                 <ReceiptLongOutlinedIcon style={{ fontSize: 15 }} />
                 <span>Orders</span>
               </Link>
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-surface/90 border border-line hover:border-primary/40 text-ink text-xs font-semibold transition-colors"
+              >
+                <SupportAgentOutlinedIcon style={{ fontSize: 15 }} />
+                <span>Help</span>
+              </Link>
               <button
                 type="button"
                 onClick={() => signOut()}
@@ -1240,6 +1247,17 @@ export default function UserProfilePage() {
                   </span>
                 </span>
                 <ArrowForwardIcon className="text-ink-secondary" style={{ fontSize: 15 }} />
+              </Link>
+
+              <Link
+                href="/contact"
+                className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-primary-tint/50 border border-primary/25 hover:bg-primary-tint transition-colors text-xs font-bold text-ink"
+              >
+                <span className="flex items-center gap-2.5">
+                  <SupportAgentOutlinedIcon className="text-primary" style={{ fontSize: 18 }} />
+                  <span>Help &amp; Support Center</span>
+                </span>
+                <ArrowForwardIcon className="text-primary" style={{ fontSize: 15 }} />
               </Link>
 
               <Link

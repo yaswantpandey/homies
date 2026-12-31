@@ -26,6 +26,7 @@ import BugReportIcon from "@mui/icons-material/BugReport";
 import LogoutIcon from "@mui/icons-material/Logout";
 import BookOnlineIcon from "@mui/icons-material/BookOnline";
 import AccountCircleIcon from "@mui/icons-material/AccountCircle";
+import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import CameraAltIcon from "@mui/icons-material/CameraAlt";
 import MicIcon from "@mui/icons-material/Mic";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
@@ -448,7 +449,7 @@ export function Navbar() {
 
           {/* Right Action Controls */}
           <div className="ml-auto flex items-center gap-1 sm:gap-1.5">
-            {/* Desktop Quick Links */}
+            {/* Desktop Quick Links (Help moved into Profile; AI Health Card highlighted) */}
             <Link
               href="/about"
               className="hidden lg:inline-flex items-center px-2.5 py-2 text-xs font-semibold text-ink-muted hover:text-primary rounded-lg hover:bg-elevated transition-colors"
@@ -456,10 +457,16 @@ export function Navbar() {
               About
             </Link>
             <Link
-              href="/contact"
-              className="hidden lg:inline-flex items-center px-2.5 py-2 text-xs font-semibold text-ink-muted hover:text-primary rounded-lg hover:bg-elevated transition-colors"
+              href="/health-card"
+              className={clsx(
+                "hidden lg:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all whitespace-nowrap shadow-xs",
+                pathname.startsWith("/health-card")
+                  ? "bg-[#F4B544] text-[#172B3A] border-primary ring-2 ring-primary/40"
+                  : "bg-[#F4B544] text-[#172B3A] border-[#D99B26]/60 hover:brightness-95"
+              )}
             >
-              Help
+              <AutoAwesomeIcon style={{ fontSize: 14 }} />
+              AI Health Card
             </Link>
             <Link
               href="/orders"
@@ -562,6 +569,14 @@ export function Navbar() {
                         <AccountCircleIcon fontSize="small" className="text-primary" />
                         My Profile
                       </Link>
+                      <Link
+                        href="/contact"
+                        onClick={() => setUserMenuOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-ink hover:bg-elevated transition-colors"
+                      >
+                        <HelpOutlineIcon fontSize="small" className="text-primary" />
+                        Help &amp; Support
+                      </Link>
                     </div>
                     <div className="border-t border-line py-1">
                       <button
@@ -579,13 +594,23 @@ export function Navbar() {
                 )}
               </div>
             ) : (
-              <Link
-                href="/auth"
-                className="hidden md:flex items-center gap-1.5 px-4 py-2 bg-primary-cta hover:bg-primary-deep text-white rounded-xl text-xs font-bold transition-colors"
-              >
-                <PersonIcon style={{ fontSize: 16 }} />
-                Sign In
-              </Link>
+              <div className="hidden md:flex items-center gap-1.5">
+                <Link
+                  href="/profile"
+                  aria-label="Profile and Help Center"
+                  title="Profile & Help"
+                  className="w-9 h-9 rounded-full bg-elevated border border-line hover:border-primary/40 flex items-center justify-center text-ink-muted hover:text-primary transition-colors"
+                >
+                  <AccountCircleIcon style={{ fontSize: 20 }} />
+                </Link>
+                <Link
+                  href="/auth"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-primary-cta hover:bg-primary-deep text-white rounded-xl text-xs font-bold transition-colors"
+                >
+                  <PersonIcon style={{ fontSize: 16 }} />
+                  Sign In
+                </Link>
+              </div>
             )}
 
             {/* Mobile Menu Toggle */}
@@ -738,10 +763,10 @@ export function Navbar() {
               <Link
                 href="/health-card"
                 className={clsx(
-                  "flex items-center gap-1.5 px-3 py-1.5 ml-auto rounded-lg text-xs font-bold border transition-all whitespace-nowrap",
+                  "flex items-center gap-1.5 px-3 py-1.5 ml-auto rounded-lg text-xs font-extrabold border transition-all whitespace-nowrap",
                   pathname.startsWith("/health-card")
-                    ? "bg-primary-cta text-white border-primary"
-                    : "text-primary bg-primary-tint border-primary/30 hover:bg-primary-cta hover:text-white"
+                    ? "bg-[#F4B544] text-[#172B3A] border-primary ring-1 ring-primary"
+                    : "bg-[#F4B544]/95 text-[#172B3A] border-[#D99B26]/60 hover:bg-[#F4B544]"
                 )}
               >
                 <AutoAwesomeIcon style={{ fontSize: 14 }} />
@@ -758,13 +783,13 @@ export function Navbar() {
               <Link
                 href="/health-card"
                 onClick={closeMobileMenu}
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-primary-tint border border-primary/30 text-xs font-bold text-primary hover:bg-primary-cta hover:text-white transition-colors"
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#F4B544] border border-[#D99B26]/60 text-xs font-extrabold text-[#172B3A] hover:brightness-95 transition-colors shadow-xs"
               >
                 <span className="flex items-center gap-2">
                   <AutoAwesomeIcon style={{ fontSize: 16 }} />
                   AI Home Health Card · Free Safety Audit
                 </span>
-                <span className="text-[11px] font-extrabold">Open →</span>
+                <span className="text-[11px] font-black">Open →</span>
               </Link>
             </div>
             <nav className="p-4 grid grid-cols-2 gap-2">
@@ -825,11 +850,11 @@ export function Navbar() {
                   About &amp; Policies
                 </Link>
                 <Link
-                  href="/contact"
+                  href="/profile"
                   onClick={closeMobileMenu}
                   className="px-3 py-2 rounded-xl border border-line text-center text-xs font-semibold text-ink-muted hover:text-primary hover:border-primary/40 transition-colors"
                 >
-                  Help Desk
+                  Profile &amp; Help
                 </Link>
               </div>
             </div>

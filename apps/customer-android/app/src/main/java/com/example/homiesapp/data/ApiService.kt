@@ -207,4 +207,74 @@ object ApiService {
         val raw = request("/bookings", token, payload.toString(), idempotencyKey = key) ?: return null
         return runCatching { parseBooking(JSONObject(raw).getJSONObject("booking")) }.getOrNull()
     }
+
+    suspend fun assessHealthCard(
+        houseType: String,
+        propertyAge: Int,
+        wiringCondition: String,
+        mcbStatus: String,
+        earthing: String,
+        pipelineAge: Int,
+        waterPump: Boolean,
+        waterTankCondition: String,
+        notes: String,
+    ): HealthCardReport? {
+        val payload = JSONObject().apply {
+            put("healthCard", JSONObject().apply {
+                put("houseType", houseType)
+                put("floors", 1)
+                put("rooms", 3)
+                put("propertyAge", propertyAge)
+                put("wiringCondition", wiringCondition)
+                put("mcbStatus", mcbStatus)
+                put("earthing", earthing)
+                put("pipelineAge", pipelineAge)
+                put("waterPump", waterPump)
+                put("waterTankCondition", waterTankCondition)
+                put("appliances", org.json.JSONArray())
+                if (notes.isNotBlank()) put("notes", notes.trim())
+            })
+        }
+        val raw = request("/ai/health-card", null, payload.toString()) ?: return null
+        return runCatching {
+            val root = JSONObject(raw)
+            if (!root.optBoolean("success")) return@runCatching null
+            val breakdown = root.getJSONObject("breakdown")
+            val report = root.getJSONObject("report")
+            val alertsArr = breakdown.optJSONArray("alerts")
+            val alerts = buildList {
+                if (alertsArr != null) {
+                    for (i in 0 until alertsArr.length()) add(alertsArr.getString(i))
+                }
+            }
+            val actArr = report.optJSONArray("priorityActions")
+            val actions = buildList {
+                if (actArr != null) {
+                    for (i in 0 until actArr.length()) {
+                        val a = actArr.getJSONObject(i)
+                        add(
+                            HealthCardAction(
+                                title = a.getString("title"),
+                                reason = a.getString("reason"),
+                                urgency = a.optString("urgency", "medium"),
+                                suggestedCategory = a.optString("suggestedCategory", "electrical"),
+                                suggestedServiceId = a.optString("suggestedServiceId").takeIf { it.isNotBlank() },
+                                estimatedPriceMin = if (a.has("estimatedPriceMin") && !a.isNull("estimatedPriceMin")) a.getInt("estimatedPriceMin") else null,
+                            )
+                        )
+                    }
+                }
+            }
+            HealthCardReport(
+                score = breakdown.optInt("total", 75),
+                grade = breakdown.optString("grade", "B"),
+                riskLevel = report.optString("riskLevel", "moderate"),
+                aiSummary = report.optString("aiSummary", ""),
+                seasonalTip = report.optString("seasonalTip", ""),
+                aiPowered = report.optBoolean("aiPowered", false),
+                alerts = alerts,
+                priorityActions = actions,
+            )
+        }.getOrNull()
+    }
 }

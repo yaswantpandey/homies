@@ -93,3 +93,23 @@ data class MembershipPlan(
     val badge: String? = null,
     val accentColor: Long,
 )
+
+data class HealthCardAction(
+    val title: String,
+    val reason: String,
+    val urgency: String,
+    val suggestedCategory: String,
+    val suggestedServiceId: String? = null,
+    val estimatedPriceMin: Int? = null,
+)
+
+data class HealthCardReport(
+    val score: Int,
+    val grade: String,
+    val riskLevel: String,
+    val aiSummary: String,
+    val seasonalTip: String,
+    val aiPowered: Boolean,
+    val alerts: List<String>,
+    val priorityActions: List<HealthCardAction>,
+)

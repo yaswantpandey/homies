@@ -17,11 +17,18 @@ import androidx.navigation3.ui.NavDisplay
 import com.example.homiesapp.data.*
 import com.example.homiesapp.theme.*
 import com.example.homiesapp.ui.cart.CartScreen
+import com.example.homiesapp.ui.healthcard.HealthCardScreen
 import com.example.homiesapp.ui.home.HomeScreen
 import com.example.homiesapp.ui.orders.OrdersScreen
 import com.example.homiesapp.ui.location.LocationScreen
 import com.example.homiesapp.ui.profile.ProfileScreen
 import com.example.homiesapp.ui.profile.SignInDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -36,13 +43,15 @@ private data class BottomNavItem(
     val label: String,
     val icon: ImageVector,
     val activeIcon: ImageVector = icon,
+    val isHighlighted: Boolean = false,
 )
 
 private val BOTTOM_NAV_ITEMS = listOf(
-    BottomNavItem(HomeNav,    "Home",     Icons.Filled.Home,          Icons.Filled.Home),
-    BottomNavItem(ServicesNav,"Services", Icons.Filled.HomeRepairService),
-    BottomNavItem(OrdersNav,  "Orders",   Icons.Filled.Receipt),
-    BottomNavItem(ProfileNav, "Profile",  Icons.Filled.Person),
+    BottomNavItem(HomeNav,       "Home",        Icons.Filled.Home,             Icons.Filled.Home),
+    BottomNavItem(ServicesNav,   "Services",    Icons.Filled.HomeRepairService),
+    BottomNavItem(HealthCardNav, "Health Card", Icons.Filled.HealthAndSafety,  isHighlighted = true),
+    BottomNavItem(OrdersNav,     "Bookings",    Icons.Filled.Receipt),
+    BottomNavItem(ProfileNav,    "Profile",     Icons.Filled.Person),
 )
 
 @Composable
@@ -173,7 +182,8 @@ fun MainNavigation() {
         bottomBar = {
             // Show bottom nav only on root screens
             val isRootScreen = currentTop is HomeNav || currentTop is ServicesNav ||
-                               currentTop is OrdersNav || currentTop is ProfileNav
+                               currentTop is HealthCardNav || currentTop is OrdersNav ||
+                               currentTop is ProfileNav
             if (isRootScreen) {
                 Column {
                     HorizontalDivider(color = BrandBorder, thickness = 1.dp)
@@ -183,6 +193,7 @@ fun MainNavigation() {
                     ) {
                         BOTTOM_NAV_ITEMS.forEach { item ->
                             val selected = currentTop != null && currentTop::class == item.key::class
+                            val isProfile = item.key is ProfileNav
                             NavigationBarItem(
                                 selected = selected,
                                 onClick  = {
@@ -196,24 +207,63 @@ fun MainNavigation() {
                                     }
                                 },
                                 icon = {
-                                    BadgedBox(
-                                        badge = {
-                                            if (item.key is CartNav && cartCount > 0)
-                                                Badge(containerColor = FkYellow, contentColor = TextPrimary) {
-                                                    Text(cartCount.toString(), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-                                                }
+                                    when {
+                                        item.isHighlighted -> {
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(HomiesAmber)
+                                                    .then(
+                                                        if (selected) Modifier.border(2.dp, HomiesTeal, RoundedCornerShape(12.dp))
+                                                        else Modifier
+                                                    )
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(item.icon, item.label, tint = TextPrimaryLight, modifier = Modifier.size(20.dp))
+                                            }
                                         }
-                                    ) {
-                                        Icon(item.icon, item.label)
+                                        isProfile -> {
+                                            Box(
+                                                Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (selected) FkBlueLight else ElevatedLight)
+                                                    .border(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) FkBlue else BrandBorder,
+                                                        shape = CircleShape,
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    item.icon,
+                                                    item.label,
+                                                    tint = if (selected) FkBlue else TextSecondary,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                            }
+                                        }
+                                        else -> {
+                                            Icon(item.icon, item.label)
+                                        }
                                     }
                                 },
                                 label = {
-                                    Text(item.label, fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium)
+                                    Text(
+                                        item.label,
+                                        maxLines = 1,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (selected || item.isHighlighted) FontWeight.ExtraBold else FontWeight.Medium,
+                                        color = if (item.isHighlighted) {
+                                            if (selected) HomiesTeal else WarningAmber
+                                        } else androidx.compose.ui.graphics.Color.Unspecified,
+                                    )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor   = FkBlue,
                                     selectedTextColor   = FkBlue,
-                                    indicatorColor      = FkBlueLight,
+                                    indicatorColor      = if (item.isHighlighted || isProfile) androidx.compose.ui.graphics.Color.Transparent else FkBlueLight,
                                     unselectedIconColor = TextSecondary,
                                     unselectedTextColor = TextSecondary,
                                 )
@@ -341,6 +391,18 @@ fun MainNavigation() {
                     )
                 }
 
+                // ─── AI Home Health Card ───────────────────────────────────
+                entry<HealthCardNav> {
+                    HealthCardScreen(
+                        services = services,
+                        onBookService = { svc ->
+                            addToCart(svc)
+                            backStack.add(CartNav)
+                        },
+                        onBack = { backStack.removeLastOrNull() },
+                    )
+                }
+
                 // ─── Profile ───────────────────────────────────────────────
                 entry<ProfileNav> {
                     ProfileScreen(
@@ -348,6 +410,7 @@ fun MainNavigation() {
                         services          = services,
                         wishlistIds       = wishlistIds,
                         onOpenOrders      = { backStack.add(OrdersNav) },
+                        onOpenHealthCard  = { backStack.add(HealthCardNav) },
                         onOpenLocation    = { backStack.add(LocationNav) },
                         onServiceClick    = { id -> backStack.add(ServiceDetailNav(id)) },
                         onAddToCart       = { svc -> addToCart(svc) },
