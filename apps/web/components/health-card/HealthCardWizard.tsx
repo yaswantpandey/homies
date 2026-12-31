@@ -146,6 +146,7 @@ export function HealthCardWizard() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const syncInitiatedRef = useRef(false);
 
   useEffect(() => {
     const saved = resolveActiveHealthCard(user?.healthCard);
@@ -153,7 +154,9 @@ export function HealthCardWizard() {
       setData(saved);
       setResult(calculateHealthScore(saved));
       if (saved.aiReport) setAiReport(saved.aiReport);
-      setSyncState(user?.healthCard ? "saved" : "local");
+      if (!syncInitiatedRef.current) {
+        setSyncState(user?.healthCard ? "saved" : "local");
+      }
       setStep(4);
     }
   }, [user?.healthCard]);
@@ -208,11 +211,13 @@ export function HealthCardWizard() {
     };
     saveLocalHealthCard(finalCard);
     if (user && token) {
+      syncInitiatedRef.current = true;
       setSyncState("saving");
       setUser({ ...user, healthCard: finalCard }, token, loginMethod ?? "email");
       const synced = await syncHealthCardToProfile(finalCard, token);
       setSyncState(synced ? "saved" : "local");
     } else {
+      syncInitiatedRef.current = true;
       setSyncState("local");
     }
   };
@@ -738,6 +743,19 @@ export function HealthCardWizard() {
                   </span>
                 ) : syncState === "saving" ? (
                   <span className="text-primary font-semibold shrink-0">Syncing...</span>
+                ) : user ? (
+                  <span className="inline-flex items-center gap-2 text-ink-secondary font-semibold shrink-0">
+                    Saved on this device
+                    {token && (
+                      <button
+                        type="button"
+                        onClick={() => result && void persistCompletedCard(data, result)}
+                        className="text-primary font-bold hover:underline"
+                      >
+                        Retry Sync
+                      </button>
+                    )}
+                  </span>
                 ) : (
                   <Link href="/auth?next=/health-card" className="text-primary font-bold hover:underline shrink-0">
                     Sign in to save pass →
