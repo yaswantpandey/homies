@@ -2717,3 +2717,35 @@ test("123 bookings pricing: POST computes total from DB service price, DB member
   assert.equal(ok.status, 201);
   assert.equal(ok.body.booking.totalAmount, 405);
 });
+
+test("124 database: migration 003 syncs auth users to profiles, guards privileged columns, and locks transactional RPCs", () => {
+  const migration003 = readFileSync(
+    resolve(WEB_ROOT, "../../packages/database/supabase/migrations/003_auth_profile_sync_and_rls_hardening.sql"),
+    "utf8"
+  );
+  assert.match(migration003, /CREATE SCHEMA IF NOT EXISTS homies_internal/i);
+  assert.match(migration003, /CREATE TRIGGER on_auth_user_created/i);
+  assert.match(migration003, /guard_profile_privileged_columns/i);
+  assert.match(migration003, /guard_worker_privileged_columns/i);
+  assert.match(migration003, /REVOKE ALL ON FUNCTION public\.create_booking_atomic/i);
+  assert.match(migration003, /REVOKE ALL ON FUNCTION public\.claim_open_booking/i);
+  assert.match(migration003, /REVOKE ALL ON FUNCTION public\.transition_booking_with_otp/i);
+  assert.match(migration003, /REVOKE ALL ON FUNCTION public\.submit_booking_review/i);
+});
+
+test("125 firebase: root firebase.json, firestore.rules, and indexes manifest enforce least privilege", () => {
+  const fbJson = JSON.parse(readFileSync(resolve(WEB_ROOT, "../../firebase.json"), "utf8"));
+  assert.equal(fbJson.firestore.rules, "firestore.rules");
+  assert.equal(fbJson.firestore.indexes, "packages/database/firestore.indexes.json");
+
+  const rules = readFileSync(resolve(WEB_ROOT, "../../firestore.rules"), "utf8");
+  assert.match(rules, /rules_version = '2'/);
+  assert.match(rules, /request\.auth\.token\.get\('admin', false\) == true/);
+  assert.match(rules, /match \/booking_idempotency\/\{id\}[\s\S]*allow read, write: if false/);
+  assert.match(rules, /match \/\{document=\*\*\}[\s\S]*allow read, write: if false/);
+
+  const idxManifest = JSON.parse(
+    readFileSync(resolve(WEB_ROOT, "../../packages/database/firestore.indexes.json"), "utf8")
+  );
+  assert.ok(Array.isArray(idxManifest.indexes) && idxManifest.indexes.length >= 4);
+});

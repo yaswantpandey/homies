@@ -32,10 +32,19 @@ function resolveFirebaseAdmin() {
 
 function requireFirebaseAdminPkg() {
   try {
-    return require("firebase-admin");
+    return {
+      ...require("firebase-admin/app"),
+      getAuth: require("firebase-admin/auth").getAuth,
+      getFirestore: require("firebase-admin/firestore").getFirestore,
+    };
   } catch {
     try {
-      return require(resolve(__dirname, "..", "..", "..", "node_modules", "firebase-admin"));
+      const base = resolve(__dirname, "..", "..", "..", "node_modules", "firebase-admin");
+      return {
+        ...require(resolve(base, "app")),
+        getAuth: require(resolve(base, "auth")).getAuth,
+        getFirestore: require(resolve(base, "firestore")).getFirestore,
+      };
     } catch {
       return null;
     }
@@ -98,11 +107,12 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const fbApp = firebaseAdmin.apps.length
-    ? firebaseAdmin.apps[0]
-    : firebaseAdmin.initializeApp({ credential: firebaseAdmin.credential.cert(serviceAccount) });
-  const fbAuth = fbApp.auth();
-  const fbDb = fbApp.firestore();
+  const existingFbApps = firebaseAdmin.getApps();
+  const fbApp = existingFbApps.length
+    ? existingFbApps[0]
+    : firebaseAdmin.initializeApp({ credential: firebaseAdmin.cert(serviceAccount) });
+  const fbAuth = firebaseAdmin.getAuth(fbApp);
+  const fbDb = firebaseAdmin.getFirestore(fbApp);
 
   // 1. Migrate Auth users and build oldUid -> supabaseUuid map
   const uidMap = new Map();
@@ -205,7 +215,7 @@ async function main() {
         base_price: Math.max(0, Math.round(Number(x.basePrice ?? 0))),
         discounted_price: x.discountedPrice != null ? Math.max(0, Math.round(Number(x.discountedPrice))) : null,
         duration: Math.max(15, Math.round(Number(x.duration ?? 60))),
-        rating: Number(x.rating ?? 4.8),
+        rating: Number(x.rating ?? 0),
         review_count: Math.max(0, Math.round(Number(x.reviewCount ?? 0))),
         inclusions: Array.isArray(x.inclusions) ? x.inclusions : [],
         exclusions: Array.isArray(x.exclusions) ? x.exclusions : [],
@@ -262,9 +272,9 @@ async function main() {
         categories: Array.isArray(x.categories) ? x.categories : [],
         skills: Array.isArray(x.skills) ? x.skills : [],
         subskills: Array.isArray(x.subskills) ? x.subskills : [],
-        experience: Math.max(0, Math.round(Number(x.experience ?? 1))),
+        experience: typeof x.experience === "string" && x.experience.trim() ? x.experience.trim() : "1-3",
         has_own_tools: x.hasOwnTools !== false,
-        id_type: x.idType || "AADHAAR",
+        id_type: x.idType || "Aadhaar",
         aadhaar_last4: x.aadhaarLast4 || "0000",
         pan_masked: x.panMasked || null,
         bank_last4: x.bankLast4 || "0000",
@@ -275,7 +285,7 @@ async function main() {
         pan_doc_name: x.panDocName || null,
         pan_doc_path: x.panDocPath || null,
         jobs: Math.max(0, Math.round(Number(x.jobs ?? 0))),
-        rating: Number(x.rating ?? 4.9),
+        rating: Number(x.rating ?? 0),
         wallet_balance: Math.max(0, Math.round(Number(x.walletBalance ?? 0))),
         kyc_status: ["PENDING", "VERIFIED", "REJECTED"].includes(x.kycStatus) ? x.kycStatus : "PENDING",
         kyc_rejection_reason: x.kycRejectionReason || null,

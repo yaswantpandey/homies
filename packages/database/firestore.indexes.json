@@ -32,6 +32,15 @@
         { "fieldPath": "category", "order": "ASCENDING" },
         { "fieldPath": "isMostBooked", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "services",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "category", "order": "ASCENDING" },
+        { "fieldPath": "isMostBooked", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

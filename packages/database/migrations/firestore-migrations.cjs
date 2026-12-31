@@ -89,15 +89,20 @@ async function runCli() {
     return;
   }
 
-  const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!rawSa) {
-    throw new Error("FIREBASE_SERVICE_ACCOUNT env variable is required for --apply");
+  const { initializeApp, getApps, cert } = require("firebase-admin/app");
+  const { getFirestore } = require("firebase-admin/firestore");
+  let rawSa = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!rawSa && process.env.FIREBASE_SERVICE_ACCOUNT_PATH) {
+    rawSa = readFileSync(process.env.FIREBASE_SERVICE_ACCOUNT_PATH, "utf8");
   }
-  const admin = require("firebase-admin");
-  const app = admin.apps.length
-    ? admin.apps[0]
-    : admin.initializeApp({ credential: admin.credential.cert(JSON.parse(rawSa)) });
-  const db = app.firestore();
+  if (!rawSa) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT or FIREBASE_SERVICE_ACCOUNT_PATH is required for --apply");
+  }
+  const existingApps = getApps();
+  const app = existingApps.length
+    ? existingApps[0]
+    : initializeApp({ credential: cert(JSON.parse(rawSa)) });
+  const db = getFirestore(app);
 
   const metaRef = db.collection("settings").doc("migrations");
   const metaSnap = await metaRef.get();

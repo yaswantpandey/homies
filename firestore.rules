@@ -1,0 +1,845 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Firebase Project: homieservices-c686a (database: (default))
+    //
+    // Collection: categories/{categoryId}
+    // Document ID: lowercase category slug (e.g., "electrical", "plumbing")
+    // Fields:
+    //   - id: string (optional, must equal categoryId, 2..40 chars)
+    //   - label: string (required, 2..60 chars)
+    //   - color: string (required, #RRGGBB hex)
+    //   - bgColor: string (required, #RRGGBB hex)
+    //   - subcategories: list<string> (required, max 30 items, each 1..80 chars)
+    //   - sortOrder: int (required, 0..999)
+    //   - isActive: bool (required; legacy reads allow missing isActive when != false)
+    //   - createdAt: timestamp | ISO string (optional, immutable if set)
+    //   - updatedAt: timestamp | ISO string (optional)
+    //   - updatedBy: string (optional, max 128 chars)
+    //
+    // Collection: services/{serviceId}
+    // Document ID: service ID (2..64 chars, [A-Za-z0-9_-])
+    // Fields:
+    //   - id: string (optional, must equal serviceId)
+    //   - name: string (required, 2..120 chars)
+    //   - category: string (required, category slug 2..40 chars)
+    //   - subcategory: string (required, 1..80 chars)
+    //   - description: string (required, 1..1000 chars)
+    //   - basePrice: number (required, 0..1000000)
+    //   - discountedPrice: number | null (optional, 0..basePrice)
+    //   - duration: number (required, 5..1440 minutes)
+    //   - rating: number (optional, 0..5)
+    //   - reviewCount: int (optional, 0..5000000)
+    //   - inclusions: list<string> (optional, max 25 items, each 1..140 chars)
+    //   - exclusions: list<string> (optional, max 25 items, each 1..140 chars)
+    //   - imageUrl: string | null (optional, "" or http(s) URL, max 500 chars)
+    //   - isMostBooked: bool (optional)
+    //   - isActive: bool (required on writes; legacy reads allow missing isActive when != false)
+    //   - createdAt: timestamp | ISO string (optional, immutable if set)
+    //   - updatedAt: timestamp | ISO string (optional)
+    //   - updatedBy: string (optional, max 128 chars)
+    //
+    // Collection: users/{uid}
+    // Document ID: Firebase Auth UID
+    // Fields:
+    //   - uid: string (required on owner create, immutable, must equal uid)
+    //   - email: string | null (optional, "" or valid email, max 160 chars)
+    //   - name: string (required, 1..100 chars)
+    //   - phone: string | null (optional, max 24 chars)
+    //   - photoURL: string | null (optional, "" or http(s) URL, max 500 chars)
+    //   - membership: string (optional on legacy, 'FREE' | 'SMART_CARE' | 'FAMILY_CARE_PLUS';
+    //       owner create only 'FREE'; owner cannot elevate on update)
+    //   - accountStatus: string (optional on legacy, 'ACTIVE' | 'SUSPENDED';
+    //       owner create/update must remain 'ACTIVE'; suspended users cannot update)
+    //   - addresses: list<map> | null (optional, max 10 addresses)
+    //   - notifications: map | null (optional, { whatsapp?: bool, sms?: bool })
+    //   - healthCard: map | null (optional, validated Home Health Card object)
+    //   - adminNotes: string | null (admin-only, max 500 chars; clients cannot set/modify)
+    //   - createdAt: timestamp | ISO string (optional, immutable once set)
+    //   - updatedAt: timestamp | ISO string (optional)
+    //
+    // Collection: workers/{uid}
+    // Document ID: Firebase Auth UID
+    // Fields:
+    //   - partnerRef: string | null (admin/server-only, max 64 chars)
+    //   - email: string | null (optional, "" or valid email, max 160 chars)
+    //   - name: string (required, 2..80 chars)
+    //   - phone: string (required, 5..24 chars)
+    //   - altPhone: string | null (optional, max 24 chars)
+    //   - city: string (required, 2..80 chars)
+    //   - pincode: string (required, 6 digits)
+    //   - areas: list<string> (optional, max 20 items, each 1..80 chars)
+    //   - servicePincodes: list<string> (optional, max 20 items, each 6 digits)
+    //   - primaryCategory: string (required, category slug 2..40 chars)
+    //   - categories: list<string> (optional, max 10 items, each 2..40 chars)
+    //   - skills: list<string> (optional, max 40 items, each 1..80 chars)
+    //   - subskills: list<string> (optional, max 30 items, each 1..80 chars)
+    //   - experience: string | number (optional, 1..20 chars or 0..80)
+    //   - hasOwnTools: bool (optional)
+    //   - idType: string (optional, 1..40 chars)
+    //   - aadhaarLast4: string (required, 4 digits)
+    //   - panMasked: string | null (optional, max 20 chars)
+    //   - bankLast4: string | null (optional, "" or 4 digits)
+    //   - ifscCode: string | null (optional, "" or 11-char IFSC)
+    //   - upiId: string | null (optional, max 100 chars)
+    //   - aadhaarDocName: string (required, 1..120 chars)
+    //   - aadhaarDocPath: string | null (optional, scoped to uid, max 220 chars)
+    //   - panDocName: string | null (optional, max 120 chars)
+    //   - panDocPath: string | null (optional, scoped to uid, max 220 chars)
+    //   - jobs: int (required, >= 0; owner create == 0; immutable to owner)
+    //   - rating: number (optional, 0..5; owner create == 0 if set; immutable to owner)
+    //   - walletBalance: number (required, >= 0; owner create == 0; immutable to owner)
+    //   - kycStatus: string (required, 'PENDING' | 'VERIFIED' | 'REJECTED';
+    //       owner create == 'PENDING'; immutable to owner)
+    //   - kycRejectionReason: string | null (admin-only, max 300 chars)
+    //   - kycReviewedBy: string | null (admin-only, max 128 chars)
+    //   - kycReviewedAt: timestamp | ISO string | null (admin-only)
+    //   - isAvailable: bool (required)
+    //   - submittedAt: timestamp | ISO string | null (optional, immutable once set)
+    //   - updatedAt: timestamp | ISO string | null (optional)
+    //
+    // Collection: bookings/{bookingId}
+    // Document ID: booking ID
+    // Read: customer owner (userId == auth.uid), assigned worker (workerId == auth.uid), or admin
+    // Write: admin/server-only (prevents client forging prices, status, OTPs, or settlement)
+    //
+    // Collection: booking_idempotency/{id}
+    // Read/Write: denied to all clients (Admin SDK only)
+    //
+    // Collection: settings/{docId} ('platform', 'pricing', 'migrations')
+    // Read/Write: admin-only
+    //
+    // Collection: dead_letter_queue/{id}
+    // Read/Update: admin-only (create/delete Admin SDK only)
+    //
+    // Collection: reviews/{reviewId}
+    // Read: public when isVisible == true, or review owner (userId == auth.uid), or admin
+    // Write: admin/server-only
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.get('admin', false) == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+        'uid' in resource.data &&
+        request.auth.uid == resource.data.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        !('uid' in resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+          request.resource.data[field].size() >= minLen &&
+          request.resource.data[field].size() <= maxLen);
+    }
+
+    function isValidNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+          (minLen == 0 || data[field].size() >= minLen) &&
+          data[field].size() <= maxLen);
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url == "" ||
+         url.matches("^https?://.*") ||
+         (url.matches("^data:image/svg\\+xml;utf8,<svg.*</svg>$") &&
+          !url.lower().matches(".*(<script|<foreignobject|javascript:|\\bon[a-z]+\\s*=|\\bhref\\s*=).*")));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 160 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 40 &&
+        dateStr.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}.*Z?$");
+    }
+
+    function isValidTimestampOrDate(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    function isValidOptionalTimestampOrDate(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidTimestampOrDate(data[field]);
+    }
+
+    function isScopedPath(path) {
+      return path is string &&
+        path.size() <= 220 &&
+        !path.matches(".*\\.\\..*") &&
+        (path.matches("^users/" + request.auth.uid + "/.*") ||
+         path.matches("^kyc/" + request.auth.uid + "/.*") ||
+         path.matches("^" + request.auth.uid + "/.*"));
+    }
+
+    function isScopedWorkerDocPath(path, uid) {
+      return path is string &&
+        path.size() <= 220 &&
+        !path.matches(".*\\.\\..*") &&
+        (path.matches("^" + uid + "/.*") ||
+         path.matches("^kyc/" + uid + "/.*"));
+    }
+
+    function isPositive(field) {
+      return request.resource.data[field] is number && request.resource.data[field] > 0;
+    }
+
+    function isValidList(list, maxSize) {
+      return list is list && list.size() <= maxSize;
+    }
+
+    function isValidMap(mapData, allowedKeys) {
+      return mapData is map && mapData.keys().hasOnly(allowedKeys);
+    }
+
+    function isValidSlug(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen &&
+        val.matches("^[a-z0-9-]+$");
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.matches("^#[0-9A-Fa-f]{6}$");
+    }
+
+    function isValidPincode(val) {
+      return val is string && val.matches("^[0-9]{6}$");
+    }
+
+    function isValidStrItem(item, minLen, maxLen) {
+      return item is string && item.size() >= minLen && item.size() <= maxLen;
+    }
+
+    // Bounded list validators: enforce max size and validate sample item
+    // (avoids duplicate parallel evaluation to stay well under Firestore's 1,000-expression cap).
+    function isValidStringList(arr, maxSize, minLen, maxLen) {
+      return arr is list && arr.size() <= maxSize &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() >= minLen && arr[0].size() <= maxLen));
+    }
+
+    function isValidPincodeList(arr, maxSize) {
+      return arr is list && arr.size() <= maxSize &&
+        (arr.size() == 0 || isValidPincode(arr[0]));
+    }
+
+    // ===============================================================
+    // Domain Sub-Validators (Address, Notifications, HealthCard)
+    // ===============================================================
+
+    function isValidAddress(addr) {
+      return addr is map &&
+        addr.keys().hasOnly([
+          'id', 'label', 'line1', 'line2', 'city', 'state', 'pincode',
+          'latitude', 'longitude', 'isDefault', 'name', 'phone'
+        ]) &&
+        addr.keys().hasAll(['id', 'label', 'line1', 'city', 'state', 'pincode', 'isDefault']) &&
+        addr.id is string && addr.id.size() > 0 && addr.id.size() <= 128 &&
+        addr.label in ['Home', 'Office', 'Shop', 'Other'] &&
+        addr.line1 is string && addr.line1.size() > 0 && addr.line1.size() <= 200 &&
+        addr.city is string && addr.city.size() > 0 && addr.city.size() <= 60 &&
+        addr.state is string && addr.state.size() > 0 && addr.state.size() <= 60 &&
+        addr.pincode is string && addr.pincode.matches("^[0-9]{6}$") &&
+        addr.isDefault is bool &&
+        (addr.get('line2', null) == null || (addr.line2 is string && addr.line2.size() <= 200)) &&
+        (addr.get('latitude', null) == null || (addr.latitude is number && addr.latitude >= -90 && addr.latitude <= 90)) &&
+        (addr.get('longitude', null) == null || (addr.longitude is number && addr.longitude >= -180 && addr.longitude <= 180)) &&
+        (addr.get('name', null) == null || (addr.name is string && addr.name.size() <= 100)) &&
+        (addr.get('phone', null) == null || (addr.phone is string && addr.phone.size() <= 24));
+    }
+
+    function isValidAddressList(addrs) {
+      return addrs is list && addrs.size() <= 10 &&
+        (addrs.size() == 0 || isValidAddress(addrs[0]));
+    }
+
+    function isValidBookingAddress(addr) {
+      return addr is map &&
+        addr.keys().hasOnly([
+          'id', 'label', 'line1', 'line2', 'city', 'state', 'pincode',
+          'latitude', 'longitude', 'isDefault', 'name', 'phone'
+        ]) &&
+        addr.keys().hasAll(['line1', 'city', 'pincode']) &&
+        addr.line1 is string && addr.line1.size() > 0 && addr.line1.size() <= 200 &&
+        addr.city is string && addr.city.size() > 0 && addr.city.size() <= 60 &&
+        addr.pincode is string && addr.pincode.matches("^[0-9]{6}$") &&
+        (addr.get('id', null) == null || (addr.id is string && addr.id.size() > 0 && addr.id.size() <= 128)) &&
+        (addr.get('label', null) == null || addr.label in ['Home', 'Office', 'Shop', 'Other']) &&
+        (addr.get('line2', null) == null || (addr.line2 is string && addr.line2.size() <= 200)) &&
+        (addr.get('state', null) == null || (addr.state is string && addr.state.size() > 0 && addr.state.size() <= 60)) &&
+        (!('isDefault' in addr) || addr.isDefault is bool) &&
+        (addr.get('latitude', null) == null || (addr.latitude is number && addr.latitude >= -90 && addr.latitude <= 90)) &&
+        (addr.get('longitude', null) == null || (addr.longitude is number && addr.longitude >= -180 && addr.longitude <= 180)) &&
+        (addr.get('name', null) == null || (addr.name is string && addr.name.size() <= 100)) &&
+        (addr.get('phone', null) == null || (addr.phone is string && addr.phone.size() <= 24));
+    }
+
+    function isValidNotifications(notifs) {
+      return notifs is map &&
+        notifs.keys().hasOnly(['whatsapp', 'sms']) &&
+        (!('whatsapp' in notifs) || notifs.whatsapp is bool) &&
+        (!('sms' in notifs) || notifs.sms is bool);
+    }
+
+    function isValidAppliance(app) {
+      return app is map &&
+        app.keys().hasOnly(['type', 'brand', 'purchaseYear', 'lastServiceDate']) &&
+        app.keys().hasAll(['type', 'brand', 'purchaseYear']) &&
+        app.type in ['AC', 'RO', 'Geyser', 'Refrigerator', 'Washing Machine'] &&
+        app.brand is string && app.brand.size() <= 80 &&
+        app.purchaseYear is int && app.purchaseYear >= 1970 && app.purchaseYear <= 2100 &&
+        (app.get('lastServiceDate', null) == null || (app.lastServiceDate is string && app.lastServiceDate.size() <= 40));
+    }
+
+    function isValidHealthCard(hc) {
+      return hc is map &&
+        hc.keys().hasOnly([
+          'houseType', 'floors', 'rooms', 'propertyAge',
+          'wiringCondition', 'mcbStatus', 'earthing',
+          'pipelineAge', 'waterPump', 'waterTankCondition',
+          'appliances', 'safetyScore', 'alerts'
+        ]) &&
+        hc.keys().hasAll([
+          'houseType', 'floors', 'rooms', 'propertyAge',
+          'wiringCondition', 'mcbStatus', 'earthing',
+          'pipelineAge', 'waterPump', 'waterTankCondition', 'appliances'
+        ]) &&
+        hc.houseType in ['apartment', 'villa', 'independent', 'studio'] &&
+        hc.floors is number && hc.floors >= 0 && hc.floors <= 100 &&
+        hc.rooms is number && hc.rooms >= 0 && hc.rooms <= 200 &&
+        hc.propertyAge is number && hc.propertyAge >= 0 && hc.propertyAge <= 300 &&
+        hc.wiringCondition in ['good', 'average', 'poor'] &&
+        hc.mcbStatus in ['functional', 'tripped', 'absent'] &&
+        hc.earthing in ['present', 'absent', 'unknown'] &&
+        hc.pipelineAge is number && hc.pipelineAge >= 0 && hc.pipelineAge <= 300 &&
+        hc.waterPump is bool &&
+        hc.waterTankCondition in ['good', 'average', 'poor', 'none'] &&
+        hc.appliances is list && hc.appliances.size() <= 30 &&
+        (hc.appliances.size() == 0 || isValidAppliance(hc.appliances[0])) &&
+        (hc.get('safetyScore', null) == null || (hc.safetyScore is number && hc.safetyScore >= 0 && hc.safetyScore <= 100)) &&
+        (hc.get('alerts', null) == null || (hc.alerts is list && hc.alerts.size() <= 20 && (hc.alerts.size() == 0 || (hc.alerts[0] is string && hc.alerts[0].size() <= 200))));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidCategory(data, categoryId) {
+      return hasOnlyAllowedFields([
+          'id', 'label', 'color', 'bgColor', 'subcategories',
+          'sortOrder', 'isActive', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['label', 'color', 'bgColor', 'subcategories', 'sortOrder', 'isActive']) &&
+        isValidSlug(categoryId, 2, 40) &&
+        (!('id' in data) || (data.id is string && data.id == categoryId)) &&
+        isValidStrItem(data.label, 2, 60) &&
+        isValidHexColor(data.color) &&
+        isValidHexColor(data.bgColor) &&
+        isValidStringList(data.subcategories, 30, 1, 80) &&
+        data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 999 &&
+        data.isActive is bool &&
+        isValidOptionalTimestampOrDate(data, 'createdAt') &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt') &&
+        isValidNullableString(data, 'updatedBy', 1, 128);
+    }
+
+    function isValidService(data, serviceId) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'category', 'subcategory', 'description',
+          'basePrice', 'discountedPrice', 'duration', 'rating', 'reviewCount',
+          'inclusions', 'exclusions', 'imageUrl', 'isMostBooked', 'isActive',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields([
+          'name', 'category', 'subcategory', 'description', 'basePrice', 'duration', 'isActive'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == serviceId)) &&
+        isValidStrItem(data.name, 2, 120) &&
+        isValidSlug(data.category, 2, 40) &&
+        isValidStrItem(data.subcategory, 1, 80) &&
+        isValidStrItem(data.description, 1, 1000) &&
+        data.basePrice is number && data.basePrice >= 0 && data.basePrice <= 1000000 &&
+        (!('discountedPrice' in data) || data.discountedPrice == null ||
+          (data.discountedPrice is number &&
+           data.discountedPrice >= 0 &&
+           data.discountedPrice <= data.basePrice)) &&
+        data.duration is number && data.duration >= 5 && data.duration <= 1440 &&
+        (!('rating' in data) || data.rating == null ||
+          (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        (!('reviewCount' in data) || data.reviewCount == null ||
+          (data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 5000000)) &&
+        (!('inclusions' in data) || data.inclusions == null ||
+          isValidStringList(data.inclusions, 25, 1, 140)) &&
+        (!('exclusions' in data) || data.exclusions == null ||
+          isValidStringList(data.exclusions, 25, 1, 140)) &&
+        (!('imageUrl' in data) || data.imageUrl == null ||
+          data.imageUrl == "" || isValidUrl(data.imageUrl)) &&
+        (!('isMostBooked' in data) || data.isMostBooked is bool) &&
+        data.isActive is bool &&
+        isValidOptionalTimestampOrDate(data, 'createdAt') &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt') &&
+        isValidNullableString(data, 'updatedBy', 1, 128);
+    }
+
+    function isValidUser(data, uid) {
+      return data.keys().hasOnly([
+          'uid', 'email', 'name', 'phone', 'photoURL', 'membership',
+          'accountStatus', 'addresses', 'notifications', 'healthCard',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll(['name']) &&
+        data.get('uid', uid) == uid &&
+        (data.get('email', null) == null || data.email == "" || isValidEmail(data.email)) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        (data.get('phone', null) == null || (data.phone is string && data.phone.size() <= 24)) &&
+        (data.get('photoURL', null) == null || isValidPhotoUrl(data.photoURL)) &&
+        data.get('membership', 'FREE') in ['FREE', 'SMART_CARE', 'FAMILY_CARE_PLUS'] &&
+        data.get('accountStatus', 'ACTIVE') in ['ACTIVE', 'SUSPENDED'] &&
+        (data.get('addresses', null) == null || isValidAddressList(data.addresses)) &&
+        (data.get('notifications', null) == null || isValidNotifications(data.notifications)) &&
+        (data.get('healthCard', null) == null || isValidHealthCard(data.healthCard)) &&
+        (data.get('adminNotes', null) == null || (data.adminNotes is string && data.adminNotes.size() <= 500)) &&
+        (data.get('createdAt', null) == null || isValidTimestampOrDate(data.createdAt)) &&
+        (data.get('updatedAt', null) == null || isValidTimestampOrDate(data.updatedAt));
+    }
+
+    function isValidWorker(data, uid) {
+      return data.keys().hasOnly([
+          'partnerRef', 'email', 'name', 'phone', 'altPhone', 'city', 'pincode',
+          'areas', 'servicePincodes', 'primaryCategory', 'categories', 'skills',
+          'subskills', 'experience', 'hasOwnTools', 'idType', 'aadhaarLast4',
+          'panMasked', 'bankLast4', 'ifscCode', 'upiId', 'aadhaarDocName',
+          'aadhaarDocPath', 'panDocName', 'panDocPath', 'jobs', 'rating',
+          'walletBalance', 'kycStatus', 'kycRejectionReason', 'kycReviewedBy',
+          'kycReviewedAt', 'isAvailable', 'submittedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'name', 'phone', 'city', 'pincode', 'primaryCategory',
+          'aadhaarLast4', 'aadhaarDocName', 'jobs', 'walletBalance',
+          'kycStatus', 'isAvailable'
+        ]) &&
+        (data.get('partnerRef', null) == null || (data.partnerRef is string && data.partnerRef.size() > 0 && data.partnerRef.size() <= 64)) &&
+        (data.get('email', null) == null || data.email == "" || isValidEmail(data.email)) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 24 &&
+        (data.get('altPhone', null) == null || (data.altPhone is string && data.altPhone.size() <= 24)) &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.pincode is string && data.pincode.matches("^[0-9]{6}$") &&
+        (data.get('areas', null) == null || isValidStringList(data.areas, 20, 1, 80)) &&
+        (data.get('servicePincodes', null) == null || isValidPincodeList(data.servicePincodes, 20)) &&
+        isValidSlug(data.primaryCategory, 2, 40) &&
+        (data.get('categories', null) == null || isValidStringList(data.categories, 10, 2, 40)) &&
+        (data.get('skills', null) == null || isValidStringList(data.skills, 40, 1, 80)) &&
+        (data.get('subskills', null) == null || isValidStringList(data.subskills, 30, 1, 80)) &&
+        (!('experience' in data) ||
+          (data.experience is string && data.experience.size() > 0 && data.experience.size() <= 20) ||
+          (data.experience is number && data.experience >= 0 && data.experience <= 80)) &&
+        (!('hasOwnTools' in data) || data.hasOwnTools is bool) &&
+        (data.get('idType', null) == null || (data.idType is string && data.idType.size() > 0 && data.idType.size() <= 40)) &&
+        data.aadhaarLast4 is string && data.aadhaarLast4.matches("^[0-9]{4}$") &&
+        (data.get('panMasked', null) == null || (data.panMasked is string && data.panMasked.size() <= 20)) &&
+        (data.get('bankLast4', null) == null || data.bankLast4 == "" || (data.bankLast4 is string && data.bankLast4.matches("^[0-9]{4}$"))) &&
+        (data.get('ifscCode', null) == null || data.ifscCode == "" || (data.ifscCode is string && data.ifscCode.matches("^[A-Z]{4}0[A-Z0-9]{6}$"))) &&
+        (data.get('upiId', null) == null || (data.upiId is string && data.upiId.size() <= 100)) &&
+        data.aadhaarDocName is string && data.aadhaarDocName.size() > 0 && data.aadhaarDocName.size() <= 120 &&
+        (data.get('aadhaarDocPath', null) == null || data.aadhaarDocPath == "" || isScopedWorkerDocPath(data.aadhaarDocPath, uid)) &&
+        (data.get('panDocName', null) == null || (data.panDocName is string && data.panDocName.size() <= 120)) &&
+        (data.get('panDocPath', null) == null || data.panDocPath == "" || isScopedWorkerDocPath(data.panDocPath, uid)) &&
+        data.jobs is int && data.jobs >= 0 && data.jobs <= 1000000 &&
+        (data.get('rating', null) == null || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 10000000 &&
+        data.kycStatus in ['PENDING', 'VERIFIED', 'REJECTED'] &&
+        (data.get('kycRejectionReason', null) == null || (data.kycRejectionReason is string && data.kycRejectionReason.size() <= 300)) &&
+        (data.get('kycReviewedBy', null) == null || (data.kycReviewedBy is string && data.kycReviewedBy.size() <= 128)) &&
+        (data.get('kycReviewedAt', null) == null || isValidTimestampOrDate(data.kycReviewedAt)) &&
+        data.isAvailable is bool &&
+        (data.get('submittedAt', null) == null || isValidTimestampOrDate(data.submittedAt)) &&
+        (data.get('updatedAt', null) == null || isValidTimestampOrDate(data.updatedAt));
+    }
+
+    function isValidBooking(data, bookingId) {
+      return data.keys().hasOnly([
+          'id', 'userId', 'serviceId', 'serviceName', 'serviceCategory',
+          'serviceImage', 'status', 'workerId', 'workerName', 'workerPhone',
+          'customerName', 'customerPhone', 'address', 'coverageCheckedAt',
+          'scheduledAt', 'notes', 'adminNote', 'paymentMethod', 'paymentStatus',
+          'totalAmount', 'startOtp', 'endOtp', 'startOtpAttempts',
+          'endOtpAttempts', 'beforePhotoUrl', 'afterPhotoUrl', 'completedAt',
+          'cancelledAt', 'kycRequired', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll([
+          'userId', 'serviceId', 'status', 'address', 'scheduledAt',
+          'paymentMethod', 'paymentStatus', 'totalAmount'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == bookingId)) &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.serviceId is string && data.serviceId.size() > 0 && data.serviceId.size() <= 64 &&
+        (data.get('serviceName', null) == null || (data.serviceName is string && data.serviceName.size() > 0 && data.serviceName.size() <= 120)) &&
+        (data.get('serviceCategory', null) == null || (data.serviceCategory is string && data.serviceCategory.size() > 0 && data.serviceCategory.size() <= 40)) &&
+        (data.get('serviceImage', null) == null || data.serviceImage == "" || isValidUrl(data.serviceImage)) &&
+        data.status in [
+          'BOOKING_CONFIRMED', 'TECHNICIAN_ASSIGNED', 'ON_THE_WAY',
+          'JOB_STARTED', 'JOB_COMPLETED', 'PAYMENT_SETTLED',
+          'CANCELLED', 'DISPUTE', 'DISPUTED'
+        ] &&
+        (data.get('workerId', null) == null || (data.workerId is string && data.workerId.size() <= 128)) &&
+        (data.get('workerName', null) == null || (data.workerName is string && data.workerName.size() <= 100)) &&
+        (data.get('workerPhone', null) == null || (data.workerPhone is string && data.workerPhone.size() <= 24)) &&
+        (data.get('customerName', null) == null || (data.customerName is string && data.customerName.size() <= 100)) &&
+        (data.get('customerPhone', null) == null || (data.customerPhone is string && data.customerPhone.size() <= 24)) &&
+        isValidBookingAddress(data.address) &&
+        (data.get('coverageCheckedAt', null) == null || isValidTimestampOrDate(data.coverageCheckedAt)) &&
+        (data.scheduledAt is timestamp || (data.scheduledAt is string && data.scheduledAt.size() >= 4 && data.scheduledAt.size() <= 64)) &&
+        (data.get('notes', null) == null || (data.notes is string && data.notes.size() <= 500)) &&
+        (data.get('adminNote', null) == null || (data.adminNote is string && data.adminNote.size() <= 500)) &&
+        data.paymentMethod in ['CASH', 'ONLINE', 'UPI', 'CARD', 'WALLET'] &&
+        data.paymentStatus in ['PAY_ON_COMPLETION', 'PAID', 'PENDING', 'REFUNDED'] &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 1000000 &&
+        (data.get('startOtp', null) == null || (data.startOtp is string && data.startOtp.size() <= 12)) &&
+        (data.get('endOtp', null) == null || (data.endOtp is string && data.endOtp.size() <= 12)) &&
+        (data.get('startOtpAttempts', null) == null || (data.startOtpAttempts is int && data.startOtpAttempts >= 0 && data.startOtpAttempts <= 100)) &&
+        (data.get('endOtpAttempts', null) == null || (data.endOtpAttempts is int && data.endOtpAttempts >= 0 && data.endOtpAttempts <= 100)) &&
+        (data.get('beforePhotoUrl', null) == null || data.beforePhotoUrl == "" || isValidUrl(data.beforePhotoUrl)) &&
+        (data.get('afterPhotoUrl', null) == null || data.afterPhotoUrl == "" || isValidUrl(data.afterPhotoUrl)) &&
+        (data.get('completedAt', null) == null || isValidTimestampOrDate(data.completedAt)) &&
+        (data.get('cancelledAt', null) == null || isValidTimestampOrDate(data.cancelledAt)) &&
+        (!('kycRequired' in data) || data.kycRequired is bool) &&
+        (data.get('updatedBy', null) == null || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        (data.get('createdAt', null) == null || isValidTimestampOrDate(data.createdAt)) &&
+        (data.get('updatedAt', null) == null || isValidTimestampOrDate(data.updatedAt));
+    }
+
+    function isValidNumericStringOrNum(val, minVal, maxVal) {
+      return (val is string && val.matches("^[0-9]+$") && val.size() <= 16) ||
+        (val is number && val >= minVal && val <= maxVal);
+    }
+
+    function isValidPlatformSettings(data) {
+      return hasOnlyAllowedFields([
+          'platformName', 'city', 'commission', 'serviceRadius',
+          'minPayout', 'maxDiscount', 'autoAssign', 'maintenanceMode',
+          'supportEmail', 'supportPhone', 'notifs', 'updatedBy', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'platformName', 'city', 'commission', 'serviceRadius',
+          'minPayout', 'maxDiscount', 'autoAssign', 'maintenanceMode'
+        ]) &&
+        isValidStrItem(data.platformName, 1, 100) &&
+        isValidStrItem(data.city, 1, 100) &&
+        isValidNumericStringOrNum(data.commission, 0, 50) &&
+        isValidNumericStringOrNum(data.serviceRadius, 1, 50) &&
+        isValidNumericStringOrNum(data.minPayout, 0, 1000000) &&
+        isValidNumericStringOrNum(data.maxDiscount, 0, 80) &&
+        data.autoAssign is bool &&
+        data.maintenanceMode is bool &&
+        (!('supportEmail' in data) || data.supportEmail == null || isValidEmail(data.supportEmail)) &&
+        isValidNullableString(data, 'supportPhone', 0, 24) &&
+        (!('notifs' in data) || (
+          isValidMap(data.notifs, [
+            'newBooking', 'kycSubmission', 'disputeRaised',
+            'payoutProcessed', 'systemAlert', 'dailyReport'
+          ]) &&
+          (!('newBooking' in data.notifs) || data.notifs.newBooking is bool) &&
+          (!('kycSubmission' in data.notifs) || data.notifs.kycSubmission is bool) &&
+          (!('disputeRaised' in data.notifs) || data.notifs.disputeRaised is bool) &&
+          (!('payoutProcessed' in data.notifs) || data.notifs.payoutProcessed is bool) &&
+          (!('systemAlert' in data.notifs) || data.notifs.systemAlert is bool) &&
+          (!('dailyReport' in data.notifs) || data.notifs.dailyReport is bool)
+        )) &&
+        isValidNullableString(data, 'updatedBy', 0, 128) &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidPricingSettings(data) {
+      return hasOnlyAllowedFields([
+          'schemaVersion', 'membershipPlans', 'coupons', 'updatedBy', 'updatedAt'
+        ]) &&
+        (!('schemaVersion' in data) ||
+          (data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100)) &&
+        (!('membershipPlans' in data) || data.membershipPlans == null ||
+          isValidList(data.membershipPlans, 6)) &&
+        (!('coupons' in data) || data.coupons == null ||
+          isValidList(data.coupons, 30)) &&
+        isValidNullableString(data, 'updatedBy', 0, 128) &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidMigrationsSettings(data) {
+      return hasOnlyAllowedFields(['appliedIds', 'currentVersion', 'updatedAt']) &&
+        hasRequiredFields(['appliedIds', 'currentVersion']) &&
+        isValidStringList(data.appliedIds, 100, 1, 100) &&
+        data.currentVersion is int && data.currentVersion >= 0 && data.currentVersion <= 1000 &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidSettingsDoc(docId, data) {
+      return (docId == 'platform' && isValidPlatformSettings(data)) ||
+        (docId == 'pricing' && isValidPricingSettings(data)) ||
+        (docId == 'migrations' && isValidMigrationsSettings(data));
+    }
+
+    function isValidDeadLetter(data, docId) {
+      return hasOnlyAllowedFields([
+          'id', 'topic', 'correlationId', 'payloadSummary', 'errorMessage',
+          'attempts', 'status', 'createdAt', 'nextRetryAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'topic', 'payloadSummary', 'errorMessage', 'attempts',
+          'status', 'createdAt', 'nextRetryAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == docId)) &&
+        isValidStrItem(data.topic, 1, 80) &&
+        isValidNullableString(data, 'correlationId', 1, 128) &&
+        data.payloadSummary is map && data.payloadSummary.keys().size() <= 15 &&
+        isValidStrItem(data.errorMessage, 1, 500) &&
+        data.attempts is int && data.attempts >= 1 && data.attempts <= 100 &&
+        data.status in ['FAILED', 'RETRYING', 'RESOLVED'] &&
+        isValidTimestampOrDate(data.createdAt) &&
+        isValidTimestampOrDate(data.nextRetryAt) &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    function isValidReview(data, reviewId) {
+      return hasOnlyAllowedFields([
+          'id', 'bookingId', 'serviceId', 'workerId', 'userId',
+          'authorName', 'rating', 'comment', 'isVerified', 'isVisible',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'bookingId', 'serviceId', 'userId', 'authorName',
+          'rating', 'comment', 'isVerified', 'isVisible'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id == reviewId)) &&
+        isValidStrItem(data.bookingId, 1, 128) &&
+        isValidStrItem(data.serviceId, 1, 64) &&
+        isValidNullableString(data, 'workerId', 0, 128) &&
+        isValidStrItem(data.userId, 1, 128) &&
+        isValidStrItem(data.authorName, 1, 80) &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() <= 600 &&
+        data.isVerified is bool &&
+        data.isVisible is bool &&
+        isValidOptionalTimestampOrDate(data, 'createdAt') &&
+        isValidOptionalTimestampOrDate(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public service catalog categories (non-admin reads when isActive != false; admin writes only)
+    match /categories/{categoryId} {
+      allow get: if isAdmin() ||
+        (!('isActive' in resource.data) || resource.data.isActive != false);
+      allow list: if isAdmin() || resource.data.isActive != false;
+      allow create: if isAdmin() && isValidCategory(request.resource.data, categoryId);
+      allow update: if isAdmin() &&
+        isValidCategory(request.resource.data, categoryId) &&
+        (!('createdAt' in resource.data) ||
+          ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt));
+      allow delete: if isAdmin();
+    }
+
+    // Public catalog services (non-admin reads when isActive != false; admin writes only)
+    match /services/{serviceId} {
+      allow get: if isAdmin() ||
+        (!('isActive' in resource.data) || resource.data.isActive != false);
+      allow list: if isAdmin() || resource.data.isActive != false;
+      allow create: if isAdmin() && isValidService(request.resource.data, serviceId);
+      allow update: if isAdmin() &&
+        isValidService(request.resource.data, serviceId) &&
+        (!('createdAt' in resource.data) ||
+          ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt));
+      allow delete: if isAdmin();
+    }
+
+    // Customer profiles (PII-protected; owner read/create/update without privilege escalation; admin full access)
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isValidUser(request.resource.data, uid) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          'uid' in request.resource.data &&
+          request.resource.data.get('accountStatus', 'ACTIVE') == 'ACTIVE' &&
+          request.resource.data.get('membership', 'FREE') == 'FREE' &&
+          !('adminNotes' in request.resource.data)
+        )
+      );
+      allow update: if isValidUser(request.resource.data, uid) &&
+        (!('createdAt' in resource.data) ||
+          request.resource.data.get('createdAt', null) == resource.data.createdAt) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          resource.data.get('accountStatus', 'ACTIVE') == 'ACTIVE' &&
+          request.resource.data.get('accountStatus', 'ACTIVE') == 'ACTIVE' &&
+          request.resource.data.get('membership', 'FREE') == resource.data.get('membership', 'FREE') &&
+          areImmutableFieldsUnchanged(['adminNotes', 'uid', 'membership', 'accountStatus'])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Worker / Partner profiles (PII & KYC-protected; owner onboarding & availability updates; admin full access)
+    match /workers/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isValidWorker(request.resource.data, uid) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          request.resource.data.kycStatus == 'PENDING' &&
+          request.resource.data.jobs == 0 &&
+          request.resource.data.walletBalance == 0 &&
+          (request.resource.data.get('rating', null) == null || request.resource.data.rating == 0) &&
+          request.resource.data.get('partnerRef', null) == null &&
+          request.resource.data.get('kycRejectionReason', null) == null &&
+          request.resource.data.get('kycReviewedBy', null) == null &&
+          request.resource.data.get('kycReviewedAt', null) == null
+        )
+      );
+      allow update: if isValidWorker(request.resource.data, uid) &&
+        (!('submittedAt' in resource.data) ||
+          request.resource.data.get('submittedAt', null) == resource.data.submittedAt) && (
+        isAdmin() ||
+        (
+          isOwner(uid) &&
+          areImmutableFieldsUnchanged([
+            'kycStatus', 'walletBalance', 'jobs', 'rating',
+            'kycReviewedBy', 'kycReviewedAt', 'kycRejectionReason',
+            'partnerRef'
+          ])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Service bookings (readable by customer owner, assigned worker, or admin; writes server/admin-only)
+    match /bookings/{bookingId} {
+      allow read: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.workerId == request.auth.uid
+        )
+      );
+      allow create: if isAdmin() && isValidBooking(request.resource.data, bookingId);
+      allow update: if isAdmin() &&
+        isValidBooking(request.resource.data, bookingId) &&
+        areImmutableFieldsUnchanged(['userId', 'serviceId']) &&
+        (!('createdAt' in resource.data) ||
+          ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt));
+      allow delete: if isAdmin();
+    }
+
+    // Atomic booking idempotency locks (Admin SDK only)
+    match /booking_idempotency/{id} {
+      allow read, write: if false;
+    }
+
+    // Platform, pricing & migration settings (admin-only)
+    match /settings/{docId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidSettingsDoc(docId, request.resource.data);
+      allow update: if isAdmin() && isValidSettingsDoc(docId, request.resource.data);
+      allow delete: if isAdmin() && docId in ['platform', 'pricing', 'migrations'];
+    }
+
+    // Background job dead-letter queue (admin read/update only; server Admin SDK creates/deletes)
+    match /dead_letter_queue/{id} {
+      allow read: if isAdmin();
+      allow create, delete: if false;
+      allow update: if isAdmin() &&
+        isValidDeadLetter(request.resource.data, id) &&
+        areImmutableFieldsUnchanged(['id', 'topic', 'correlationId', 'payloadSummary', 'createdAt']);
+    }
+
+    // Verified service reviews (public when isVisible == true, or owner/admin; writes server/admin-only)
+    match /reviews/{reviewId} {
+      allow read: if isAdmin() ||
+        resource.data.isVisible == true ||
+        (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAdmin() && isValidReview(request.resource.data, reviewId);
+      allow update: if isAdmin() &&
+        isValidReview(request.resource.data, reviewId) &&
+        areImmutableFieldsUnchanged(['bookingId', 'serviceId', 'userId']) &&
+        (!('createdAt' in resource.data) ||
+          ('createdAt' in request.resource.data && request.resource.data.createdAt == resource.data.createdAt));
+      allow delete: if isAdmin();
+    }
+
+    // Default catch-all deny for any unmapped path or subcollection
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

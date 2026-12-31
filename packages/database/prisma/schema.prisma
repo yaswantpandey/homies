@@ -54,7 +54,7 @@ model Service {
   basePrice       Int      @map("base_price")
   discountedPrice Int?     @map("discounted_price")
   duration        Int      @default(60)
-  rating          Decimal  @default(4.80) @db.Decimal(3, 2)
+  rating          Decimal  @default(0.00) @db.Decimal(3, 2)
   reviewCount     Int      @default(0) @map("review_count")
   inclusions      String[] @default([])
   exclusions      String[] @default([])
@@ -66,6 +66,7 @@ model Service {
   updatedAt       DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   categoryRef Category @relation(fields: [category], references: [id], onUpdate: Cascade, onDelete: Restrict)
+  reviews     Review[]
 
   @@index([category, isActive], map: "idx_services_category_active")
   @@index([isMostBooked, isActive], map: "idx_services_most_booked")
@@ -87,9 +88,9 @@ model Worker {
   categories         String[]  @default([])
   skills             String[]  @default([])
   subskills          String[]  @default([])
-  experience         Int       @default(1)
+  experience         String    @default("1-3")
   hasOwnTools        Boolean   @default(true) @map("has_own_tools")
-  idType             String    @default("AADHAAR") @map("id_type")
+  idType             String    @default("Aadhaar") @map("id_type")
   aadhaarLast4       String    @map("aadhaar_last4")
   panMasked          String?   @map("pan_masked")
   bankLast4          String    @map("bank_last4")
@@ -100,7 +101,7 @@ model Worker {
   panDocName         String?   @map("pan_doc_name")
   panDocPath         String?   @map("pan_doc_path")
   jobs               Int       @default(0)
-  rating             Decimal   @default(4.90) @db.Decimal(3, 2)
+  rating             Decimal   @default(0.00) @db.Decimal(3, 2)
   walletBalance      Int       @default(0) @map("wallet_balance")
   kycStatus          String    @default("PENDING") @map("kyc_status")
   kycRejectionReason String?   @map("kyc_rejection_reason")
@@ -144,10 +145,12 @@ model Booking {
   completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
   cancelledAt       DateTime? @map("cancelled_at") @db.Timestamptz(6)
   updatedBy         String?   @map("updated_by")
+  kycRequired       Boolean?  @default(false) @map("kyc_required")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
 
   idempotencies BookingIdempotency[]
+  reviews       Review[]
 
   @@index([userId, createdAt(sort: Desc)], map: "idx_bookings_user_created")
   @@index([workerId, createdAt(sort: Desc)], map: "idx_bookings_worker_created")
@@ -202,4 +205,26 @@ model DeadLetterQueue {
 
   @@index([createdAt(sort: Desc)], map: "idx_dlq_created")
   @@map("dead_letter_queue")
+}
+
+model Review {
+  id         String   @id
+  bookingId  String   @unique @map("booking_id")
+  serviceId  String   @map("service_id")
+  workerId   String?  @map("worker_id")
+  userId     String   @map("user_id")
+  authorName String   @default("Verified Customer") @map("author_name")
+  rating     Int
+  comment    String   @default("")
+  isVerified Boolean  @default(true) @map("is_verified")
+  isVisible  Boolean  @default(true) @map("is_visible")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId, isVisible, createdAt(sort: Desc)], map: "idx_reviews_service_visible")
+  @@index([userId, createdAt(sort: Desc)], map: "idx_reviews_user_created")
+  @@map("reviews")
 }
