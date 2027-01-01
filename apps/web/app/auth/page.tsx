@@ -73,7 +73,7 @@ function isValidEmail(email: string): boolean {
 
 export default function AuthPage() {
   const router = useRouter();
-  const { setLoading: setStoreLoading } = useAuthStore();
+  const { setLoading: setStoreLoading, logout } = useAuthStore();
 
   const [mode, setMode] = useState<AuthMode>("signin");
   const [name, setName] = useState("");
@@ -84,6 +84,7 @@ export default function AuthPage() {
 
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
+  const [existingEmail, setExistingEmail] = useState<string | null>(null);
   const [formLoading, setFormLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -92,15 +93,45 @@ export default function AuthPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const errParam = new URLSearchParams(window.location.search).get("error");
+    const params = new URLSearchParams(window.location.search);
+    const errParam = params.get("error");
+    const hasExplicitNext = Boolean(params.get("next")?.trim());
     if (errParam === "oauth_callback_failed" || errParam === "oauth_exchange_failed") {
       setError("This sign-in or verification link could not be used. Try signing in or request a fresh link.");
     }
 
     let active = true;
     googleLoginEnabled().then((enabled) => { if (active) setGoogleEnabled(enabled); });
+
+    if (hasSupabasePublicConfig()) {
+      getSupabaseBrowserClient()
+        .auth.getUser()
+        .then(({ data }) => {
+          if (!active || !data.user) return;
+          if (hasExplicitNext) {
+            router.replace(getSafeNextUrl());
+            return;
+          }
+          setExistingEmail(data.user.email || "your Homies account");
+        })
+        .catch(() => {});
+    }
+
     return () => { active = false; };
-  }, []);
+  }, [router]);
+
+  const handleExistingSignOut = async () => {
+    setFormLoading(true);
+    try {
+      await getSupabaseBrowserClient().auth.signOut({ scope: "local" });
+      logout();
+      setExistingEmail(null);
+    } catch {
+      setError("Could not sign out right now. Please retry.");
+    } finally {
+      setFormLoading(false);
+    }
+  };
 
   const handleGoogleLogin = async () => {
     setError("");
@@ -349,6 +380,31 @@ export default function AuthPage() {
             )}
 
             {/* Alerts */}
+            {existingEmail && mode !== "reset" && (
+              <div className="p-3.5 rounded-xl bg-primary-tint border border-primary/25 space-y-2.5 text-xs">
+                <p className="font-semibold text-ink">
+                  Signed in as <span className="text-primary font-bold">{existingEmail}</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => router.replace(getSafeNextUrl())}
+                    className="px-3 py-1.5 rounded-lg bg-primary-cta text-white font-bold cursor-pointer hover:bg-primary-deep transition-colors"
+                  >
+                    Continue to Homies →
+                  </button>
+                  <button
+                    type="button"
+                    disabled={anyBusy}
+                    onClick={handleExistingSignOut}
+                    className="px-3 py-1.5 rounded-lg bg-surface border border-line text-ink-secondary hover:text-ink font-semibold cursor-pointer"
+                  >
+                    Use another account
+                  </button>
+                </div>
+              </div>
+            )}
+
             {error && (
               <div className="p-3 rounded-xl bg-accent-red-light border border-accent-red/25 flex items-start gap-2 text-xs text-accent-red font-medium">
                 <ErrorOutlineIcon sx={{ fontSize: 17 }} className="shrink-0 mt-0.5" />

@@ -2906,3 +2906,162 @@ test("127 profile: POST and PATCH validate and persist healthCard cleanly and re
   assert.equal(ok.body.updates.healthCard.houseType, "studio");
   assert.equal(supabase.tables.get("profiles").get("customer-1").health_card.safetyScore, 100);
 });
+
+test("128 contact: POST validates, sanitizes, rate-limits, persists support_inquiries, and fails closed 503", async () => {
+  const sec = load("lib/security.ts");
+  const contactMod = load("lib/contact.ts", { "@/lib/security": sec });
+  sec.contactRateLimiter.clear();
+
+  const unavailableApi = load("app/api/contact/route.ts", {
+    "@/lib/security": sec,
+    "@/lib/contact": contactMod,
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => null },
+  });
+  const unavailRes = await unavailableApi.POST(
+    request(
+      { name: "Vikram Singh", phone: "9876543210", subject: "Booking", message: "Need electrician today." },
+      null,
+      "http://localhost/api/contact",
+      { "x-forwarded-for": "203.0.113.10" }
+    )
+  );
+  assert.equal(unavailRes.status, 503);
+
+  const supabase = createSupabaseMock();
+  const api = load("app/api/contact/route.ts", {
+    "@/lib/security": sec,
+    "@/lib/contact": contactMod,
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+
+  // Invalid phone rejected (400)
+  const badPhone = await api.POST(
+    request({ name: "Vikram", phone: "123", message: "Help please" }, null, "http://localhost/api/contact", {
+      "x-forwarded-for": "203.0.113.11",
+    })
+  );
+  assert.equal(badPhone.status, 400);
+
+  // Valid contact submission persists sanitized fields + normalized phone + server UID when authenticated
+  const okRes = await api.POST(
+    request(
+      {
+        name: "<b>Vikram</b> Singh",
+        phone: "+91 98765-43210",
+        email: "VIKRAM@EXAMPLE.COM",
+        subject: "Booking Assistance",
+        message: "<script>bad</script>Technician arrival update needed.",
+        source: "contact",
+      },
+      "Bearer valid-customer-token",
+      "http://localhost/api/contact",
+      { "x-forwarded-for": "203.0.113.12" }
+    )
+  );
+  assert.equal(okRes.status, 201);
+  assert.equal(okRes.body.success, true);
+  assert.equal(supabase.tables.get("support_inquiries").size, 1);
+  const [saved] = Array.from(supabase.tables.get("support_inquiries").values());
+  assert.equal(saved.user_id, "customer-1");
+  assert.equal(saved.phone, "+919876543210");
+  assert.equal(saved.email, "vikram@example.com");
+  assert.doesNotMatch(saved.name, /[<>]/);
+  assert.doesNotMatch(saved.message, /[<>]/);
+  assert.equal(saved.status, "OPEN");
+
+  // Rate limit blocks 11th request from same IP with 429
+  sec.contactRateLimiter.clear();
+  for (let i = 0; i < 10; i++) {
+    const r = await api.POST(
+      request({ name: "Test User", phone: "9876543210", message: "Checking query " + i }, null, "http://localhost/api/contact", {
+        "x-forwarded-for": "203.0.113.99",
+      })
+    );
+    assert.equal(r.status, 201);
+  }
+  const throttled = await api.POST(
+    request({ name: "Test User", phone: "9876543210", message: "Too many messages" }, null, "http://localhost/api/contact", {
+      "x-forwarded-for": "203.0.113.99",
+    })
+  );
+  assert.equal(throttled.status, 429);
+});
+
+test("129 contact: GET and PATCH enforce adminOnly=true and update inquiry status safely", async () => {
+  const supabase = createSupabaseMock({
+    support_inquiries: {
+      inq_1: {
+        id: "inq_1",
+        name: "Riya",
+        phone: "+919876543210",
+        subject: "General Query",
+        message: "Need callback",
+        source: "contact",
+        status: "OPEN",
+        created_at: "2027-01-01T00:00:00Z",
+        updated_at: "2027-01-01T00:00:00Z",
+      },
+    },
+  });
+
+  const contactMod = load("lib/contact.ts");
+  const nonAdminApi = load("app/api/contact/route.ts", {
+    "@/lib/contact": contactMod,
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  assert.equal((await nonAdminApi.GET(request(null, "Bearer c", "http://localhost/api/contact"))).status, 403);
+  assert.equal((await nonAdminApi.PATCH(request({ inquiryId: "inq_1", status: "RESOLVED" }, "Bearer c"))).status, 403);
+
+  const adminApi = load("app/api/contact/route.ts", {
+    "@/lib/contact": contactMod,
+    "@/lib/api-auth": admin,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  const listRes = await adminApi.GET(request(null, "Bearer adm", "http://localhost/api/contact?status=OPEN"));
+  assert.equal(listRes.status, 200);
+  assert.equal(listRes.body.inquiries.length, 1);
+
+  const patchRes = await adminApi.PATCH(request({ inquiryId: "inq_1", status: "RESOLVED" }, "Bearer adm"));
+  assert.equal(patchRes.status, 200);
+  assert.equal(patchRes.body.inquiry.status, "RESOLVED");
+  assert.equal((await adminApi.PATCH(request({ inquiryId: "../evil", status: "RESOLVED" }, "Bearer adm"))).status, 400);
+});
+
+test("130 seo & 404: robots, sitemap, custom not-found, and Footer hydration fix are valid", async () => {
+  const siteUrlMod = load("lib/site-url.ts");
+  const robotsMod = load("app/robots.ts", { "@/lib/site-url": siteUrlMod });
+  const robotsOut = robotsMod.default();
+  assert.ok(Array.isArray(robotsOut.rules) && robotsOut.rules[0].disallow.includes("/dashboard"));
+  assert.match(String(robotsOut.sitemap), /\/sitemap\.xml$/);
+
+  const sitemapMod = load("app/sitemap.ts", {
+    "@/lib/site-url": siteUrlMod,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => null, getSupabaseServerPublic: () => null },
+  });
+  const urls = (await sitemapMod.default()).map((item) => item.url);
+  assert.ok(urls.some((u) => u.endsWith("/services")));
+  assert.ok(urls.some((u) => u.endsWith("/services/electrical")));
+  assert.ok(urls.some((u) => u.endsWith("/service/s1")));
+  assert.ok(urls.some((u) => u.endsWith("/health-card")));
+
+  const notFoundSrc = readFileSync(resolve(WEB_ROOT, "app/not-found.tsx"), "utf8");
+  assert.match(notFoundSrc, /404/);
+  assert.match(notFoundSrc, /Back to Home/);
+
+  const footerSrc = readFileSync(resolve(WEB_ROOT, "components/layout/Footer.tsx"), "utf8");
+  assert.doesNotMatch(footerSrc, /©\s*\{new Date\(\)\.getFullYear\(\)\}/);
+});
+
+test("131 database: migration 004 creates support_inquiries with RLS enabled and safe inquiry rules", () => {
+  const sql = readFileSync(
+    resolve(WEB_ROOT, "../../packages/database/supabase/migrations/004_support_inquiries.sql"),
+    "utf8"
+  );
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.support_inquiries/i);
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/i);
+  assert.match(sql, /public\.is_admin\(\)/i);
+  assert.doesNotMatch(sql, /FOR INSERT TO anon/i);
+});

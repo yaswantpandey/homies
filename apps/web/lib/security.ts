@@ -236,6 +236,9 @@ export function createRateLimiter(limit: number, windowMs: number, maxEntries = 
 /** Shared rate limiter for `/api/ai/analyze` (exported outside Next route file). */
 export const aiRateLimiter = createRateLimiter(15, 60_000);
 
+/** Shared rate limiter for `/api/contact` inquiries: 10 requests / 60s / IP. */
+export const contactRateLimiter = createRateLimiter(10, 60_000);
+
 /** Backpressure limiter for booking write mutations: 60 requests / 60s / IP. */
 export const mutationRateLimiter = createRateLimiter(60, 60_000, 5000);
 

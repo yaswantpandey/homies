@@ -1,4 +1,6 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { HomiesLogo } from "@/components/ui/HomiesLogo";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
@@ -47,6 +49,12 @@ const FOOTER_POLICY = [
 ];
 
 export function Footer({ className = "" }: { className?: string }) {
+  const [year, setYear] = useState<number | null>(null);
+
+  useEffect(() => {
+    setYear(new Date().getFullYear());
+  }, []);
+
   return (
     <footer
       className={`mt-0 bg-[#101A20] text-[#F2F6F7] border-t border-[#22323B] ${className}`.trim()}
@@ -204,7 +212,7 @@ export function Footer({ className = "" }: { className?: string }) {
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#19262E] font-medium text-[#F2F6F7]">
               <PaymentsIcon style={{ fontSize: 13 }} className="text-[#2DD4BF]" /> Pay After Service
             </span>
-            <span>© {new Date().getFullYear()} Homies · Prayagraj</span>
+            <span>© {year ? `${year} ` : ""}Homies · Prayagraj</span>
           </div>
         </div>
       </div>

@@ -1,13 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+import { submitInquiryRequest } from "@/lib/contact-client";
 import WorkIcon from "@mui/icons-material/Work";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
-import StarIcon from "@mui/icons-material/Star";
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import SendIcon from "@mui/icons-material/Send";
-import { clsx } from "clsx";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 
 const OPEN_POSITIONS = [
   {
@@ -49,75 +47,95 @@ const OPEN_POSITIONS = [
 ];
 
 export default function CareersPage() {
-  const [selectedJob, setSelectedJob] = useState<typeof OPEN_POSITIONS[0] | null>(null);
+  const [selectedJob, setSelectedJob] = useState<(typeof OPEN_POSITIONS)[0] | null>(null);
   const [applicantName, setApplicantName] = useState("");
   const [applicantEmail, setApplicantEmail] = useState("");
   const [applicantResume, setApplicantResume] = useState("");
-  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [submittedId, setSubmittedId] = useState<string | null>(null);
 
-  const handleApply = (e: React.FormEvent) => {
+  const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    if (!selectedJob) return;
+    setSubmitting(true);
+    setSubmitError("");
+
+    const result = await submitInquiryRequest({
+      name: applicantName.trim(),
+      email: applicantEmail.trim(),
+      subject: `Career Application: ${selectedJob.title}`,
+      message: `Role: ${selectedJob.title} (${selectedJob.department}, ${selectedJob.location}). Portfolio/LinkedIn: ${applicantResume.trim()}`,
+      referenceUrl: applicantResume.trim(),
+      source: "careers",
+    });
+
+    setSubmitting(false);
+    if (!result.ok) {
+      setSubmitError(result.error);
+      return;
+    }
+
+    setSubmittedId(result.id);
   };
 
   return (
-    <div className="min-h-screen bg-brand-bg">
+    <div className="min-h-screen bg-canvas text-ink pb-20 md:pb-8">
       {/* Hero Section */}
-      <section className="bg-brand-black text-white py-16 px-4 sm:px-6 border-b border-gray-800 text-center relative overflow-hidden">
+      <section className="bg-[#101A20] text-white py-16 px-4 sm:px-6 border-b border-[#31434C] text-center relative overflow-hidden">
         <div className="max-w-4xl mx-auto space-y-4">
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-indigo-500/20 text-indigo-300 text-xs font-bold rounded-full border border-indigo-500/30">
+          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-[#0F766E]/25 text-[#2DD4BF] text-xs font-bold rounded-full border border-[#2DD4BF]/30">
             <WorkIcon style={{ fontSize: 16 }} /> We Are Hiring
           </span>
-          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
-            Build the Tech Platform Powering Millions of Indian Homes
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
+            Build the Tech Platform Powering Prayagraj Homes
           </h1>
-          <p className="text-sm sm:text-base text-gray-300 max-w-2xl mx-auto leading-relaxed">
-            Join a fast-growing team of engineers, designers, and operators solving real-world home maintenance challenges with cutting-edge tech.
+          <p className="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto leading-relaxed">
+            Join a fast-growing team of engineers, designers, and operators solving real-world home maintenance challenges.
           </p>
         </div>
       </section>
 
       {/* Main Content Container */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-12">
-        
         {/* Perks Section */}
         <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-2">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              🚀
+          <div className="bg-surface border border-line rounded-2xl p-6 shadow-card space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center font-bold">
+              01
             </div>
-            <h3 className="text-base font-extrabold text-text-primary">High Growth & ESOPs</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Generous stock options for early team members in a rapidly expanding sector.
+            <h2 className="text-base font-extrabold text-ink">High Growth &amp; Ownership</h2>
+            <p className="text-xs text-ink-secondary leading-relaxed">
+              Work directly on core booking, dispatch, and AI health diagnostics impacting local households.
             </p>
           </div>
 
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-2">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              🏥
+          <div className="bg-surface border border-line rounded-2xl p-6 shadow-card space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center font-bold">
+              02
             </div>
-            <h3 className="text-base font-extrabold text-text-primary">Full Health Cover</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Comprehensive health & medical insurance for you and your family dependents.
+            <h2 className="text-base font-extrabold text-ink">Full Health Cover</h2>
+            <p className="text-xs text-ink-secondary leading-relaxed">
+              Comprehensive health &amp; medical insurance for you and your family dependents.
             </p>
           </div>
 
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-2">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              🏡
+          <div className="bg-surface border border-line rounded-2xl p-6 shadow-card space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-accent-amber-light text-status-warning flex items-center justify-center font-bold">
+              03
             </div>
-            <h3 className="text-base font-extrabold text-text-primary">Hybrid & Remote Flex</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
-              Work from anywhere with flexible hours and top-tier setup allowances.
+            <h2 className="text-base font-extrabold text-ink">Hybrid &amp; Remote Flex</h2>
+            <p className="text-xs text-ink-secondary leading-relaxed">
+              Work with flexible hours across Prayagraj operations or remote engineering setups.
             </p>
           </div>
 
-          <div className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs space-y-2">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-              📚
+          <div className="bg-surface border border-line rounded-2xl p-6 shadow-card space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center font-bold">
+              04
             </div>
-            <h3 className="text-base font-extrabold text-text-primary">Learning Budget</h3>
-            <p className="text-xs text-text-muted leading-relaxed">
+            <h2 className="text-base font-extrabold text-ink">Learning Budget</h2>
+            <p className="text-xs text-ink-secondary leading-relaxed">
               Annual stipend for books, online courses, technical certifications, and conferences.
             </p>
           </div>
@@ -126,41 +144,45 @@ export default function CareersPage() {
         {/* Open Positions List */}
         <section className="space-y-6">
           <div>
-            <h2 className="text-2xl font-black text-text-primary">Open Positions</h2>
-            <p className="text-xs sm:text-sm text-text-muted mt-0.5">Explore current opportunities across engineering, operations, and marketing</p>
+            <h2 className="font-display text-2xl font-extrabold text-ink">Open Positions</h2>
+            <p className="text-xs sm:text-sm text-ink-secondary mt-0.5">
+              Explore current opportunities across engineering, operations, and marketing
+            </p>
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
             {OPEN_POSITIONS.map((job) => (
               <div
                 key={job.id}
-                className="bg-white border border-brand-border rounded-2xl p-6 shadow-xs hover:border-brand-black hover:shadow-md transition-all flex flex-col justify-between"
+                className="bg-surface border border-line rounded-2xl p-6 shadow-card hover:border-primary/40 transition-all flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-[10px] font-black uppercase text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-md border border-indigo-200">
+                    <span className="text-[10px] font-bold uppercase text-primary bg-primary-tint px-2.5 py-0.5 rounded-md border border-primary/25">
                       {job.department}
                     </span>
-                    <span className="text-xs font-bold text-emerald-600">{job.type}</span>
+                    <span className="text-xs font-bold text-status-success">{job.type}</span>
                   </div>
 
-                  <h3 className="text-base font-extrabold text-text-primary mt-2">{job.title}</h3>
-                  <p className="text-xs text-text-muted mt-1 leading-relaxed">{job.summary}</p>
+                  <h3 className="text-base font-extrabold text-ink mt-2">{job.title}</h3>
+                  <p className="text-xs text-ink-secondary mt-1 leading-relaxed">{job.summary}</p>
 
-                  <div className="mt-4 pt-3 border-t border-brand-border flex items-center justify-between text-xs text-text-muted font-medium">
+                  <div className="mt-4 pt-3 border-t border-line flex items-center justify-between text-xs text-ink-secondary font-medium">
                     <span className="flex items-center gap-1">
-                      <LocationOnIcon style={{ fontSize: 14 }} className="text-amber-500" /> {job.location}
+                      <LocationOnIcon style={{ fontSize: 14 }} className="text-accent-amber" /> {job.location}
                     </span>
                     <span>Exp: {job.experience}</span>
                   </div>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => {
                     setSelectedJob(job);
-                    setSubmitted(false);
+                    setSubmitError("");
+                    setSubmittedId(null);
                   }}
-                  className="mt-5 w-full py-2.5 bg-brand-black text-white hover:bg-slate-800 rounded-xl text-xs font-bold transition-all"
+                  className="mt-5 w-full py-2.5 bg-primary-cta text-white hover:bg-primary-deep rounded-xl text-xs font-bold transition-all cursor-pointer"
                 >
                   Apply Now
                 </button>
@@ -171,30 +193,53 @@ export default function CareersPage() {
 
         {/* Application Modal */}
         {selectedJob && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white border border-brand-border rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-4 animate-scale-up">
-              <div className="flex items-center justify-between border-b border-brand-border pb-3">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="career-modal-title"
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div className="bg-surface border border-line rounded-2xl p-6 max-w-lg w-full shadow-2xl space-y-4 animate-scale-up text-ink">
+              <div className="flex items-center justify-between border-b border-line pb-3">
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-indigo-600">{selectedJob.department}</span>
-                  <h4 className="text-base font-bold text-text-primary leading-tight">{selectedJob.title}</h4>
+                  <span className="text-[10px] font-bold uppercase text-primary">{selectedJob.department}</span>
+                  <h4 id="career-modal-title" className="text-base font-bold text-ink leading-tight">
+                    {selectedJob.title}
+                  </h4>
                 </div>
-                <button onClick={() => setSelectedJob(null)} className="text-xs text-text-muted hover:text-black font-bold">
+                <button
+                  type="button"
+                  aria-label="Close application modal"
+                  onClick={() => setSelectedJob(null)}
+                  className="text-xs text-ink-secondary hover:text-ink font-bold cursor-pointer p-1"
+                >
                   ✕
                 </button>
               </div>
 
-              {submitted ? (
+              {submitError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-accent-red-light border border-accent-red/25 text-xs text-accent-red font-medium flex items-start gap-2"
+                >
+                  <ErrorOutlineIcon style={{ fontSize: 16 }} className="shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              {submittedId ? (
                 <div className="py-8 text-center space-y-2">
-                  <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-xl font-bold">
+                  <div className="w-12 h-12 bg-primary-tint text-primary rounded-full flex items-center justify-center mx-auto text-xl font-bold">
                     ✓
                   </div>
-                  <h4 className="text-base font-bold text-emerald-900">Application Submitted!</h4>
-                  <p className="text-xs text-text-muted">
-                    Thank you for applying for {selectedJob.title}. Our talent acquisition team will review your profile and reach out to {applicantEmail}.
+                  <h4 className="text-base font-bold text-ink">Application Saved (#{submittedId})</h4>
+                  <p className="text-xs text-ink-secondary">
+                    Thank you for applying for {selectedJob.title}. Our team will review your profile and reach out to {applicantEmail}.
                   </p>
                   <button
+                    type="button"
                     onClick={() => setSelectedJob(null)}
-                    className="mt-4 px-4 py-2 bg-brand-black text-white rounded-xl text-xs font-bold"
+                    className="mt-4 px-4 py-2 bg-primary-cta text-white rounded-xl text-xs font-bold cursor-pointer"
                   >
                     Close
                   </button>
@@ -202,54 +247,59 @@ export default function CareersPage() {
               ) : (
                 <form onSubmit={handleApply} className="space-y-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-text-muted uppercase mb-1">Full Name</label>
+                    <label className="block text-[11px] font-bold text-ink-secondary uppercase mb-1">Full Name</label>
                     <input
                       type="text"
+                      maxLength={80}
                       value={applicantName}
                       onChange={(e) => setApplicantName(e.target.value)}
                       placeholder="e.g. Rahul Verma"
-                      className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl font-medium outline-none focus:border-brand-black"
+                      className="w-full px-3 py-2 text-xs bg-canvas text-ink border border-line rounded-xl font-medium outline-none focus:border-primary"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-text-muted uppercase mb-1">Email Address</label>
+                    <label className="block text-[11px] font-bold text-ink-secondary uppercase mb-1">Email Address</label>
                     <input
                       type="email"
+                      maxLength={160}
                       value={applicantEmail}
                       onChange={(e) => setApplicantEmail(e.target.value)}
-                      placeholder="rahul@example.com"
-                      className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl font-medium outline-none focus:border-brand-black"
+                      placeholder="rahul@gmail.com"
+                      className="w-full px-3 py-2 text-xs bg-canvas text-ink border border-line rounded-xl font-medium outline-none focus:border-primary"
                       required
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold text-text-muted uppercase mb-1">LinkedIn / Portfolio URL</label>
+                    <label className="block text-[11px] font-bold text-ink-secondary uppercase mb-1">LinkedIn / Portfolio URL (HTTPS)</label>
                     <input
                       type="url"
+                      maxLength={300}
                       value={applicantResume}
                       onChange={(e) => setApplicantResume(e.target.value)}
                       placeholder="https://linkedin.com/in/username"
-                      className="w-full px-3 py-2 text-xs border border-brand-border rounded-xl font-medium outline-none focus:border-brand-black"
+                      className="w-full px-3 py-2 text-xs bg-canvas text-ink border border-line rounded-xl font-medium outline-none focus:border-primary"
                       required
                     />
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
                     <button
                       type="button"
                       onClick={() => setSelectedJob(null)}
-                      className="px-4 py-2 bg-gray-100 text-text-secondary text-xs font-bold rounded-xl"
+                      className="px-4 py-2 bg-elevated text-ink-secondary text-xs font-bold rounded-xl cursor-pointer"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="flex items-center gap-1 px-4 py-2 bg-brand-black text-white text-xs font-bold rounded-xl hover:bg-slate-800"
+                      disabled={submitting}
+                      className="flex items-center gap-1 px-4 py-2 bg-primary-cta text-white text-xs font-bold rounded-xl hover:bg-primary-deep disabled:opacity-60 cursor-pointer"
                     >
-                      <SendIcon style={{ fontSize: 14 }} /> Submit Application
+                      <SendIcon style={{ fontSize: 14 }} />
+                      {submitting ? "Submitting..." : "Submit Application"}
                     </button>
                   </div>
                 </form>
@@ -257,7 +307,6 @@ export default function CareersPage() {
             </div>
           </div>
         )}
-
       </div>
     </div>
   );

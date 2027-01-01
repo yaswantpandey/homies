@@ -228,3 +228,22 @@ model Review {
   @@index([userId, createdAt(sort: Desc)], map: "idx_reviews_user_created")
   @@map("reviews")
 }
+
+model SupportInquiry {
+  id           String   @id
+  userId       String?  @map("user_id")
+  name         String
+  phone        String?
+  email        String?
+  subject      String   @default("General Query")
+  message      String
+  source       String   @default("contact")
+  status       String   @default("OPEN")
+  referenceUrl String?  @map("reference_url")
+  clientIp     String?  @map("client_ip")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt(sort: Desc)], map: "idx_support_inquiries_status_created")
+  @@map("support_inquiries")
+}
