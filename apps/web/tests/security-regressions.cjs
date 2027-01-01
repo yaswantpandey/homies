@@ -2,7 +2,7 @@
 // All application imports are replaced with local doubles; no live Supabase or GenAI calls occur.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { readFileSync, readdirSync } = require("node:fs");
+const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const { resolve, join } = require("node:path");
 const vm = require("node:vm");
 const {
@@ -3064,4 +3064,28 @@ test("131 database: migration 004 creates support_inquiries with RLS enabled and
   assert.match(sql, /ENABLE ROW LEVEL SECURITY/i);
   assert.match(sql, /public\.is_admin\(\)/i);
   assert.doesNotMatch(sql, /FOR INSERT TO anon/i);
+});
+
+test("132 catalog visuals: category images exist on disk and resolve cleanly for services UI", () => {
+  const { CATEGORIES, SERVICES } = load("lib/constants.ts");
+  const { CATEGORY_IMAGE_MAP, getCategoryImage } = load("lib/category-images.ts");
+
+  const requiredKeys = ["all", ...CATEGORIES.map((c) => c.id)];
+  for (const key of requiredKeys) {
+    const imgPath = getCategoryImage(key, SERVICES);
+    assert.ok(imgPath.startsWith("/images/categories/"), `Expected local asset for ${key}, got ${imgPath}`);
+    assert.equal(imgPath, CATEGORY_IMAGE_MAP[key]);
+    assert.ok(existsSync(resolve(WEB_ROOT, "public", imgPath.replace(/^\//, ""))), `Missing file: public${imgPath}`);
+  }
+
+  // Custom category falls back to representative service image or default hero
+  assert.equal(
+    getCategoryImage("solar", [{ category: "solar", isMostBooked: true, imageUrl: "https://example.com/solar.jpg" }]),
+    "https://example.com/solar.jpg"
+  );
+  assert.equal(getCategoryImage("unknown-trade", []), CATEGORY_IMAGE_MAP.all);
+
+  const servicesPageSrc = readFileSync(resolve(WEB_ROOT, "app/(customer)/services/page.tsx"), "utf8");
+  assert.match(servicesPageSrc, /CategoryThumbnail/);
+  assert.doesNotMatch(servicesPageSrc, />\s*\{cat\.label\[0\]\}\s*</);
 });

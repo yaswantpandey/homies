@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLiveCatalog } from "@/lib/use-catalog";
 import { useWindowedList } from "@/lib/use-windowed-list";
 import { ServiceCard } from "@/components/services/ServiceCard";
+import { CategoryThumbnail } from "@/components/services/CategoryThumbnail";
 import { CartSummary } from "@/components/services/CartSummary";
 import { ServiceDirectorySection } from "@/components/services/ServiceDirectorySection";
 import { MembershipTeaser } from "@/components/home/MembershipTeaser";
@@ -16,7 +17,6 @@ import LocalOfferIcon from "@mui/icons-material/LocalOffer";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
-import AppsIcon from "@mui/icons-material/Apps";
 import SearchOffIcon from "@mui/icons-material/SearchOff";
 import { clsx } from "clsx";
 import { useUIStore } from "@/lib/store";
@@ -131,29 +131,41 @@ export default function ServicesMainPage() {
             <span className="text-xs font-semibold text-ink-secondary">{categories.length} categories available</span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 sm:gap-3">
             {/* All Category Tile */}
             <button
               type="button"
               onClick={() => setSelectedCategory("all")}
+              aria-pressed={selectedCategory === "all"}
               className={clsx(
-                "p-3 rounded-xl text-left border transition-all flex flex-col justify-between group",
+                "rounded-xl text-left border transition-all flex flex-col justify-between group relative overflow-hidden",
                 selectedCategory === "all"
-                  ? "bg-primary-cta text-white border-primary-cta shadow-xs"
-                  : "bg-elevated/50 border-line hover:border-primary text-ink"
+                  ? "bg-primary-cta text-white border-primary-cta shadow-card ring-2 ring-primary/35"
+                  : "bg-surface border-line hover:border-primary text-ink"
               )}
             >
-              <div
-                className={clsx(
-                  "w-8 h-8 rounded-lg flex items-center justify-center mb-2 transition-transform group-hover:scale-105",
-                  selectedCategory === "all" ? "bg-white/20 text-[#F4B544]" : "bg-primary-tint text-primary"
+              <div className="relative aspect-[16/10] w-full overflow-hidden bg-elevated">
+                <CategoryThumbnail
+                  categoryId="all"
+                  alt="All Homies home services"
+                  fallbackLabel="A"
+                  services={services}
+                  className="w-full h-full object-cover object-[center_20%] group-hover:scale-105 motion-reduce:transform-none transition-transform duration-300"
+                />
+                {selectedCategory === "all" && (
+                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-[#F4B544] text-[9px] font-bold uppercase tracking-wide">
+                    Active
+                  </span>
                 )}
-              >
-                <AppsIcon fontSize="small" />
               </div>
-              <div>
-                <p className="text-xs font-bold leading-tight">All Services</p>
-                <p className={clsx("text-[10px] mt-0.5 font-semibold", selectedCategory === "all" ? "text-white/85" : "text-ink-secondary")}>
+              <div className="p-2.5">
+                <p className="text-xs font-bold leading-tight truncate">All Services</p>
+                <p
+                  className={clsx(
+                    "text-[10px] mt-0.5 font-semibold truncate",
+                    selectedCategory === "all" ? "text-white/90" : "text-ink-secondary"
+                  )}
+                >
                   {services.length} items
                 </p>
               </div>
@@ -174,24 +186,36 @@ export default function ServicesMainPage() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
+                  aria-pressed={isSelected}
                   className={clsx(
-                    "p-3 rounded-xl text-left border transition-all flex flex-col justify-between group relative overflow-hidden",
+                    "rounded-xl text-left border transition-all flex flex-col justify-between group relative overflow-hidden",
                     isSelected
-                      ? "bg-primary-cta text-white border-primary-cta shadow-xs"
-                      : "bg-elevated/50 border-line hover:border-primary text-ink"
+                      ? "bg-primary-cta text-white border-primary-cta shadow-card ring-2 ring-primary/35"
+                      : "bg-surface border-line hover:border-primary text-ink"
                   )}
                 >
-                  <div
-                    className={clsx(
-                      "w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm mb-2 group-hover:scale-105 transition-transform",
-                      isSelected ? "bg-white/20 text-[#F4B544]" : "bg-primary-tint text-primary"
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-elevated">
+                    <CategoryThumbnail
+                      categoryId={cat.id}
+                      alt={`${cat.label} home services`}
+                      fallbackLabel={cat.label[0]}
+                      services={services}
+                      className="w-full h-full object-cover object-[center_20%] group-hover:scale-105 motion-reduce:transform-none transition-transform duration-300"
+                    />
+                    {isSelected && (
+                      <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/65 text-[#F4B544] text-[9px] font-bold uppercase tracking-wide">
+                        Active
+                      </span>
                     )}
-                  >
-                    {cat.label[0]}
                   </div>
-                  <div>
-                    <p className="text-xs font-bold leading-tight">{cat.label}</p>
-                    <p className={clsx("text-[10px] mt-0.5 font-semibold", isSelected ? "text-white/85" : "text-primary")}>
+                  <div className="p-2.5">
+                    <p className="text-xs font-bold leading-tight truncate">{cat.label}</p>
+                    <p
+                      className={clsx(
+                        "text-[10px] mt-0.5 font-semibold truncate",
+                        isSelected ? "text-white/90" : "text-primary"
+                      )}
+                    >
                       ₹{minPrice}+ · {count} items
                     </p>
                   </div>
@@ -338,30 +362,35 @@ export default function ServicesMainPage() {
             {/* Category Deep-Dive Teasers */}
             {selectedCategory === "all" && !searchQuery && (
               <div className="mt-10 space-y-6">
-                <div className="bg-white border border-fk-border rounded-xl p-5 shadow-card">
-                  <h3 className="text-base font-black text-text-primary mb-4">Browse Dedicated Category Pages</h3>
+                <div className="bg-surface border border-line rounded-2xl p-5 shadow-card">
+                  <h3 className="text-base font-black text-ink mb-4">Browse Dedicated Category Pages</h3>
                   <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                     {categories.map((cat) => (
                       <Link
                         key={cat.id}
                         href={`/services/${cat.id}`}
-                        className="p-4 bg-fk-canvas/50 border border-fk-border rounded-xl hover:border-fk-blue hover:bg-white hover:shadow-card transition-all group flex items-center justify-between"
+                        className="p-3.5 bg-elevated/40 border border-line rounded-xl hover:border-primary hover:bg-surface hover:shadow-card transition-all group flex items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="w-10 h-10 rounded-lg flex items-center justify-center font-black text-base"
-                            style={{ backgroundColor: cat.bgColor, color: cat.color }}
-                          >
-                            {cat.label[0]}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-16 h-11 rounded-xl overflow-hidden shrink-0 border border-line bg-elevated">
+                            <CategoryThumbnail
+                              categoryId={cat.id}
+                              alt={`${cat.label} category`}
+                              fallbackLabel={cat.label[0]}
+                              services={services}
+                              className="w-full h-full object-cover object-[center_20%] group-hover:scale-105 motion-reduce:transform-none transition-transform duration-300"
+                            />
                           </div>
-                          <div>
-                            <h4 className="text-sm font-black text-text-primary group-hover:text-fk-blue transition-colors">
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-bold text-ink group-hover:text-primary transition-colors truncate">
                               {cat.label} Page
                             </h4>
-                            <p className="text-[11px] text-text-muted font-medium">{cat.subcategories.slice(0, 2).join(", ")}...</p>
+                            <p className="text-[11px] text-ink-secondary font-medium truncate">
+                              {cat.subcategories.slice(0, 2).join(", ")}...
+                            </p>
                           </div>
                         </div>
-                        <ArrowForwardIcon fontSize="small" className="text-text-muted group-hover:text-fk-blue transition-colors" />
+                        <ArrowForwardIcon fontSize="small" className="text-ink-secondary group-hover:text-primary transition-colors shrink-0" />
                       </Link>
                     ))}
                   </div>

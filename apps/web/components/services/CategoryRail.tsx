@@ -4,25 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
 import { useLiveCatalog } from "@/lib/use-catalog";
-import ElectricalServicesIcon from "@mui/icons-material/ElectricalServices";
-import PlumbingIcon from "@mui/icons-material/Plumbing";
-import CleaningServicesIcon from "@mui/icons-material/CleaningServices";
-import AcUnitIcon from "@mui/icons-material/AcUnit";
-import HandymanIcon from "@mui/icons-material/Handyman";
-import FormatPaintIcon from "@mui/icons-material/FormatPaint";
-import BugReportIcon from "@mui/icons-material/BugReport";
-import AppsIcon from "@mui/icons-material/Apps";
-import type { ServiceCategory } from "@/lib/types";
-
-const ICON_MAP: Record<ServiceCategory | "pest-control", React.ReactNode> = {
-  electrical:   <ElectricalServicesIcon fontSize="small" />,
-  plumbing:     <PlumbingIcon           fontSize="small" />,
-  cleaning:     <CleaningServicesIcon   fontSize="small" />,
-  appliances:   <AcUnitIcon             fontSize="small" />,
-  carpentry:    <HandymanIcon           fontSize="small" />,
-  painting:     <FormatPaintIcon        fontSize="small" />,
-  "pest-control": <BugReportIcon        fontSize="small" />,
-};
+import { CategoryThumbnail } from "@/components/services/CategoryThumbnail";
 
 interface CategoryRailProps {
   activeCategoryId: string;
@@ -39,7 +21,7 @@ export function CategoryRail({
   subcategories,
   subcategoryCounts,
 }: CategoryRailProps) {
-  const { categories } = useLiveCatalog();
+  const { categories, services } = useLiveCatalog();
   const activeCategory = categories.find((c) => c.id === activeCategoryId);
   const displayedSubcategories = subcategories ?? activeCategory?.subcategories ?? [];
 
@@ -56,14 +38,20 @@ export function CategoryRail({
                 key={cat.id}
                 href={`/services/${cat.id}`}
                 className={clsx(
-                  "flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 border",
+                  "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-bold transition-all duration-150 border",
                   isActive
                     ? "bg-primary-cta text-white border-primary-cta shadow-xs"
                     : "border-transparent text-ink-secondary hover:text-primary hover:bg-primary-tint/50"
                 )}
               >
-                <span className={isActive ? "text-white" : "text-primary"}>
-                  {ICON_MAP[cat.id as ServiceCategory] ?? <AppsIcon fontSize="small" />}
+                <span className="w-8 h-6 rounded-md overflow-hidden shrink-0 border border-line/60 bg-elevated">
+                  <CategoryThumbnail
+                    categoryId={cat.id}
+                    alt={cat.label}
+                    fallbackLabel={cat.label[0]}
+                    services={services}
+                    className="w-full h-full object-cover object-[center_20%]"
+                  />
                 </span>
                 <span className="flex-1 truncate">{cat.label}</span>
                 {isActive && (

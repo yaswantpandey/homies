@@ -5,32 +5,15 @@ import Link from "next/link";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import SortIcon from "@mui/icons-material/Sort";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
-import ElectricalServicesIcon from "@mui/icons-material/ElectricalServices";
-import PlumbingIcon from "@mui/icons-material/Plumbing";
-import CleaningServicesIcon from "@mui/icons-material/CleaningServices";
-import AcUnitIcon from "@mui/icons-material/AcUnit";
-import HandymanIcon from "@mui/icons-material/Handyman";
-import FormatPaintIcon from "@mui/icons-material/FormatPaint";
-import BugReportIcon from "@mui/icons-material/BugReport";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { clsx } from "clsx";
 
 import { useLiveCatalog } from "@/lib/use-catalog";
 import { CategoryRail } from "@/components/services/CategoryRail";
+import { CategoryThumbnail } from "@/components/services/CategoryThumbnail";
 import { ServiceCard } from "@/components/services/ServiceCard";
 import { CartSummary } from "@/components/services/CartSummary";
 import { useCartStore, useUIStore } from "@/lib/store";
-import type { ServiceCategory } from "@/lib/types";
-
-const CATEGORY_ICONS: Record<ServiceCategory, React.ReactNode> = {
-  electrical: <ElectricalServicesIcon style={{ fontSize: 16 }} />,
-  plumbing: <PlumbingIcon style={{ fontSize: 16 }} />,
-  cleaning: <CleaningServicesIcon style={{ fontSize: 16 }} />,
-  appliances: <AcUnitIcon style={{ fontSize: 16 }} />,
-  carpentry: <HandymanIcon style={{ fontSize: 16 }} />,
-  painting: <FormatPaintIcon style={{ fontSize: 16 }} />,
-  "pest-control": <BugReportIcon style={{ fontSize: 16 }} />,
-};
 
 interface CategoryServicesClientProps {
   category: string;
@@ -109,20 +92,31 @@ export function CategoryServicesClient({ category }: CategoryServicesClientProps
       {/* Page Header (Teal Banner) */}
       <div className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] text-ink border-b border-line py-4 sm:py-6">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[11px] font-semibold text-ink-secondary mb-1">
-              <Link href="/" className="hover:text-primary transition-colors">Home</Link>
-              <ChevronRightIcon style={{ fontSize: 13 }} />
-              <Link href="/services" className="hover:text-primary transition-colors">Services</Link>
-              <ChevronRightIcon style={{ fontSize: 13 }} />
-              <span className="text-primary font-bold">{categoryMeta.label}</span>
-            </nav>
-            <h1 className="font-display text-xl sm:text-3xl font-extrabold text-ink leading-tight">
-              {categoryMeta.label} Services
-            </h1>
-            <p className="text-xs sm:text-sm text-ink-secondary font-medium mt-0.5 sm:mt-1">
-              {categoryServices.length} verified services available in Prayagraj
-            </p>
+          <div className="flex items-center gap-3.5 sm:gap-4">
+            <div className="w-14 h-12 sm:w-20 sm:h-14 rounded-2xl overflow-hidden border border-line shadow-card bg-elevated shrink-0">
+              <CategoryThumbnail
+                categoryId={category}
+                alt={`${categoryMeta.label} home services`}
+                fallbackLabel={categoryMeta.label[0]}
+                services={services}
+                className="w-full h-full object-cover object-[center_20%]"
+              />
+            </div>
+            <div>
+              <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[11px] font-semibold text-ink-secondary mb-1">
+                <Link href="/" className="hover:text-primary transition-colors">Home</Link>
+                <ChevronRightIcon style={{ fontSize: 13 }} />
+                <Link href="/services" className="hover:text-primary transition-colors">Services</Link>
+                <ChevronRightIcon style={{ fontSize: 13 }} />
+                <span className="text-primary font-bold">{categoryMeta.label}</span>
+              </nav>
+              <h1 className="font-display text-xl sm:text-3xl font-extrabold text-ink leading-tight">
+                {categoryMeta.label} Services
+              </h1>
+              <p className="text-xs sm:text-sm text-ink-secondary font-medium mt-0.5 sm:mt-1">
+                {categoryServices.length} verified services available in Prayagraj
+              </p>
+            </div>
           </div>
           <span className="self-start sm:self-auto px-3 py-1 bg-surface/85 border border-line text-primary text-[11px] sm:text-xs font-bold rounded-full shadow-xs">
             30-Day Rework Warranty · Prayagraj
@@ -140,14 +134,20 @@ export function CategoryServicesClient({ category }: CategoryServicesClientProps
                 key={cat.id}
                 href={`/services/${cat.id}`}
                 className={clsx(
-                  "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors",
+                  "flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full text-xs font-bold whitespace-nowrap border transition-colors",
                   isActive
                     ? "bg-primary-cta text-white border-primary-cta shadow-xs"
                     : "bg-canvas border-line text-ink-secondary hover:border-primary"
                 )}
               >
-                <span style={{ color: isActive ? "#FFE500" : cat.color }}>
-                  {CATEGORY_ICONS[cat.id as ServiceCategory] ?? null}
+                <span className="w-5 h-5 rounded-full overflow-hidden shrink-0 border border-white/30 bg-elevated">
+                  <CategoryThumbnail
+                    categoryId={cat.id}
+                    alt={cat.label}
+                    fallbackLabel={cat.label[0]}
+                    services={services}
+                    className="w-full h-full object-cover object-[center_20%]"
+                  />
                 </span>
                 <span>{cat.label}</span>
               </Link>
