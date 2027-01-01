@@ -20,18 +20,18 @@ interface DrawerProps {
 const slideClasses: Record<DrawerSide, { open: string; closed: string; base: string }> = {
   right: {
     base: "top-0 right-0 h-full",
-    open: "translate-x-0",
-    closed: "translate-x-full",
+    open: "translate-x-0 visible pointer-events-auto",
+    closed: "translate-x-full invisible pointer-events-none",
   },
   left: {
     base: "top-0 left-0 h-full",
-    open: "translate-x-0",
-    closed: "-translate-x-full",
+    open: "translate-x-0 visible pointer-events-auto",
+    closed: "-translate-x-full invisible pointer-events-none",
   },
   bottom: {
     base: "bottom-0 left-0 right-0 rounded-t-2xl",
-    open: "translate-y-0",
-    closed: "translate-y-full",
+    open: "translate-y-0 visible pointer-events-auto",
+    closed: "translate-y-full invisible pointer-events-none",
   },
 };
 
