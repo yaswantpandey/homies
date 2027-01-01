@@ -5,26 +5,14 @@ import { CATEGORIES } from "@/lib/constants";
 export interface WorkerTradeMeta {
   id: string;
   label: string;
-  ratePerJob: number;
   subcategories: string[];
   color: string;
   bgColor: string;
 }
 
-const RATE_MAP: Record<string, number> = {
-  electrical: 390,
-  plumbing: 430,
-  cleaning: 650,
-  appliances: 580,
-  carpentry: 490,
-  painting: 1200,
-  "pest-control": 680,
-};
-
 export const WORKER_TRADES: WorkerTradeMeta[] = CATEGORIES.map((cat) => ({
   id: cat.id,
   label: cat.label,
-  ratePerJob: RATE_MAP[cat.id] ?? 450,
   subcategories: cat.subcategories,
   color: cat.color,
   bgColor: cat.bgColor,
@@ -41,7 +29,6 @@ export function mergeWorkerTrades(categories: LiveCategoryItem[]): WorkerTradeMe
   return categories.map((cat) => ({
     id: cat.id,
     label: cat.label,
-    ratePerJob: RATE_MAP[cat.id] ?? 480,
     subcategories:
       Array.isArray(cat.subcategories) && cat.subcategories.length > 0
         ? cat.subcategories

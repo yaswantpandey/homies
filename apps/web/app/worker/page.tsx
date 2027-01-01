@@ -12,6 +12,7 @@ import {
   mergeWorkerTrades,
   type WorkerBookingRecord,
   type WorkerRecord,
+  type WorkerTradeMeta,
 } from "@/lib/worker-trades";
 import { METRO_CITIES } from "@/lib/constants";
 import { useLiveCatalog } from "@/lib/use-catalog";
@@ -27,7 +28,6 @@ import LoginIcon from "@mui/icons-material/Login";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import PaymentsIcon from "@mui/icons-material/Payments";
 import LocationOnIcon from "@mui/icons-material/LocationOn";
 import NavigationIcon from "@mui/icons-material/Navigation";
 import ScheduleIcon from "@mui/icons-material/Schedule";
@@ -59,6 +59,61 @@ function formatScheduleLabel(raw?: string): string {
     });
   }
   return raw;
+}
+
+function PartnerTradesStrip({
+  trades,
+  heading,
+  subheading,
+  actionHref,
+  actionLabel,
+}: {
+  trades: WorkerTradeMeta[];
+  heading: string;
+  subheading?: string;
+  actionHref?: string;
+  actionLabel?: string;
+}) {
+  return (
+    <section className="w-full bg-surface border-y border-line mt-2">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+        <div className="flex items-center justify-between gap-2 mb-3.5">
+          <div className="min-w-0">
+            <h2 className="font-display text-base font-bold text-ink">{heading}</h2>
+            {subheading && <p className="text-xs text-ink-secondary mt-0.5">{subheading}</p>}
+          </div>
+          {actionHref && actionLabel ? (
+            <Link
+              href={actionHref}
+              className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline shrink-0"
+            >
+              {actionLabel}
+              <ArrowForwardIcon sx={{ fontSize: 15 }} />
+            </Link>
+          ) : (
+            <span className="text-xs text-ink-secondary shrink-0">
+              {METRO_CITIES.length} areas covered
+            </span>
+          )}
+        </div>
+
+        <div className="flex lg:grid lg:grid-cols-7 gap-2.5 overflow-x-auto no-scrollbar pb-1">
+          {trades.map((trade) => (
+            <Link
+              key={trade.id}
+              href={`/worker/register?trade=${encodeURIComponent(trade.id)}`}
+              className="flex-shrink-0 w-[132px] lg:w-auto p-3.5 rounded-xl border border-line bg-elevated/50 hover:border-primary/40 hover:bg-primary-tint/40 transition-colors flex flex-col items-start gap-2"
+            >
+              <span className="w-9 h-9 rounded-xl bg-primary-tint text-primary flex items-center justify-center">
+                <TradeIcon category={trade.id} size={18} />
+              </span>
+              <span className="text-xs font-bold text-ink truncate w-full">{trade.label}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function WorkerPortalPage() {
@@ -327,7 +382,7 @@ export default function WorkerPortalPage() {
                   Manage Bookings &amp; OTP Check-Ins
                 </h1>
                 <p className="text-sm text-ink-secondary mt-2 max-w-lg">
-                  Sign in to go online, get job routes across Prayagraj, and verify payouts with OTP.
+                  Sign in to go online, receive nearby Prayagraj jobs, and verify visits with OTP.
                 </p>
 
                 <div className="mt-5 flex flex-col sm:flex-row gap-3">
@@ -368,7 +423,7 @@ export default function WorkerPortalPage() {
                   {
                     icon: <VerifiedUserIcon sx={{ fontSize: 20 }} className="text-[#D99B26]" />,
                     bg: "bg-accent-amber-light",
-                    title: "OTP Verified Payouts",
+                    title: "OTP Verified Visits",
                     desc: "Safe 4-digit start & end checks.",
                   },
                 ].map((item) => (
@@ -392,48 +447,13 @@ export default function WorkerPortalPage() {
               </div>
             </section>
 
-            {/* Full-Bleed Supported Trades Strip */}
-            <section className="w-full bg-surface border-y border-line mt-2">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
-                <div className="flex items-center justify-between gap-2 mb-3.5">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-base font-bold text-ink">
-                      Hiring in Prayagraj
-                    </h2>
-                    <p className="text-xs text-ink-secondary mt-0.5">
-                      All {METRO_CITIES.length} areas covered
-                    </p>
-                  </div>
-                  <Link
-                    href="/worker/register"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline shrink-0"
-                  >
-                    Apply
-                    <ArrowForwardIcon sx={{ fontSize: 15 }} />
-                  </Link>
-                </div>
-
-                <div className="flex lg:grid lg:grid-cols-7 gap-2.5 overflow-x-auto no-scrollbar pb-1">
-                  {liveTrades.map((trade) => (
-                    <Link
-                      key={trade.id}
-                      href={`/worker/register?trade=${encodeURIComponent(trade.id)}`}
-                      className="flex-shrink-0 w-[132px] lg:w-auto p-3.5 rounded-xl border border-line bg-elevated/50 hover:border-primary/40 hover:bg-primary-tint/40 transition-colors flex flex-col items-start gap-2"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-primary-tint text-primary flex items-center justify-center">
-                        <TradeIcon category={trade.id} size={18} />
-                      </span>
-                      <span className="text-xs font-bold text-ink truncate w-full">
-                        {trade.label}
-                      </span>
-                      <span className="text-[11px] font-semibold text-primary">
-                        Avg ₹{trade.ratePerJob}/job
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </section>
+            <PartnerTradesStrip
+              trades={liveTrades}
+              heading="Select Your Trade"
+              subheading={`All ${METRO_CITIES.length} Prayagraj areas covered`}
+              actionHref="/worker/register"
+              actionLabel="Apply"
+            />
 
             {/* Full-Bleed How It Works Band */}
             <section className="w-full bg-surface border-t border-line mt-2">
@@ -446,7 +466,7 @@ export default function WorkerPortalPage() {
                     {
                       step: "01",
                       title: "Fill Details & Aadhaar",
-                      desc: "Pick your trade, areas, and UPI.",
+                      desc: "Pick your roles, areas, and payout account.",
                     },
                     {
                       step: "02",
@@ -455,8 +475,8 @@ export default function WorkerPortalPage() {
                     },
                     {
                       step: "03",
-                      title: "Go Online & Earn",
-                      desc: "Accept bookings and get paid.",
+                      title: "Go Online & Work",
+                      desc: "Accept nearby customer bookings.",
                     },
                   ].map((s) => (
                     <div
@@ -539,7 +559,7 @@ export default function WorkerPortalPage() {
             <section className="w-full bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] border-b border-line">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
                 <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink tracking-tight max-w-2xl leading-tight">
-                  Prayagraj Partner Onboarding &amp; Trade Rates
+                  Prayagraj Partner Onboarding
                 </h1>
                 <p className="text-sm text-ink-secondary mt-2 max-w-xl leading-relaxed">
                   You can prepare or update your KYC &amp; trade details on the Onboarding page while partner console authentication is being configured.
@@ -562,37 +582,10 @@ export default function WorkerPortalPage() {
               </div>
             </section>
 
-            <section className="w-full bg-surface border-b border-line">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
-                <div className="flex items-center justify-between gap-2 mb-4">
-                  <h2 className="font-display text-base font-bold text-ink">
-                    Trades Hiring Across Prayagraj
-                  </h2>
-                  <span className="text-xs text-ink-secondary">
-                    {METRO_CITIES.length} localities covered
-                  </span>
-                </div>
-                <div className="flex lg:grid lg:grid-cols-7 gap-2.5 overflow-x-auto no-scrollbar pb-1">
-                  {liveTrades.map((trade) => (
-                    <Link
-                      key={trade.id}
-                      href={`/worker/register?trade=${encodeURIComponent(trade.id)}`}
-                      className="flex-shrink-0 w-[132px] lg:w-auto p-3.5 rounded-xl border border-line bg-elevated/50 hover:border-primary/40 transition-colors flex flex-col items-start gap-2"
-                    >
-                      <span className="w-9 h-9 rounded-xl bg-primary-tint text-primary flex items-center justify-center">
-                        <TradeIcon category={trade.id} size={18} />
-                      </span>
-                      <span className="text-xs font-bold text-ink truncate w-full">
-                        {trade.label}
-                      </span>
-                      <span className="text-[11px] font-semibold text-primary">
-                        Avg ₹{trade.ratePerJob}/job
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </section>
+            <PartnerTradesStrip
+              trades={liveTrades}
+              heading="Trades Across Prayagraj"
+            />
           </div>
         ) : !worker ? (
           /* 4. Signed In but Not Registered Yet (Full-Bleed Onboarding CTA) */
@@ -794,7 +787,7 @@ export default function WorkerPortalPage() {
 
             {/* Band 2: Full-Bleed Hairline KPI Metrics Grid */}
             <section className="w-full bg-surface border-b border-line">
-              <div className="max-w-7xl mx-auto grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-line">
+              <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line">
                 {[
                   {
                     label: "Active Assigned Jobs",
@@ -807,12 +800,6 @@ export default function WorkerPortalPage() {
                     value: String(Math.max(worker.jobs, stats.completedJobs)),
                     icon: <CheckCircleIcon sx={{ fontSize: 20 }} className="text-status-success" />,
                     bg: "bg-primary-tint",
-                  },
-                  {
-                    label: "Completed Job Value",
-                    value: `₹${stats.completedValue.toLocaleString("en-IN")}`,
-                    icon: <PaymentsIcon sx={{ fontSize: 20 }} className="text-[#D99B26]" />,
-                    bg: "bg-accent-amber-light",
                   },
                   {
                     label: "Prayagraj Zones",

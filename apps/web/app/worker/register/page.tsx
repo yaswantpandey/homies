@@ -67,10 +67,6 @@ export default function WorkerRegisterPage() {
   const { categories } = useLiveCatalog();
   const liveTrades = useMemo(() => mergeWorkerTrades(categories), [categories]);
 
-  // Compact Earnings Estimator
-  const [calcCat, setCalcCat] = useState<string>("electrical");
-  const [jobsPerWeek, setJobsPerWeek] = useState<number>(20);
-
   // Existing server application
   const [existingWorker, setExistingWorker] = useState<WorkerRecord | null>(null);
   const [submittedWorker, setSubmittedWorker] = useState<WorkerRecord | null>(null);
@@ -152,10 +148,8 @@ export default function WorkerRegisterPage() {
       }
       if (Array.isArray(draft.selectedCats) && draft.selectedCats.length > 0) {
         setSelectedCats(draft.selectedCats);
-        setCalcCat(String(draft.selectedCats[0]));
       } else if (typeof draft.primaryCat === "string") {
         setSelectedCats([draft.primaryCat]);
-        setCalcCat(draft.primaryCat);
       }
       if (Array.isArray(draft.selectedSkills) && draft.selectedSkills.length > 0) {
         setSelectedSkills(draft.selectedSkills);
@@ -185,7 +179,6 @@ export default function WorkerRegisterPage() {
     const matched = liveTrades.find((t) => t.id === requestedTrade);
     if (matched) {
       setSelectedCats([matched.id]);
-      setCalcCat(matched.id);
       setSelectedSkills(matched.subcategories.slice(0, 2));
     }
   }, [existingWorker, liveTrades]);
@@ -233,7 +226,6 @@ export default function WorkerRegisterPage() {
                 : [];
             if (cats.length > 0) {
               setSelectedCats(cats);
-              setCalcCat(cats[0]);
             }
             if (w.subskills?.length) setSelectedSkills(w.subskills);
             if (w.experience) setExperience(w.experience);
@@ -266,12 +258,6 @@ export default function WorkerRegisterPage() {
     loadExistingProfile();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, firebaseUser]);
-
-  const activeTrade = useMemo(
-    () => liveTrades.find((t) => t.id === calcCat) ?? liveTrades[0],
-    [calcCat, liveTrades]
-  );
-  const monthlyEarning = Math.round(jobsPerWeek * activeTrade.ratePerJob * 4.3);
 
   const selectedTradeMetas = useMemo(
     () => liveTrades.filter((t) => selectedCats.includes(t.id)),
@@ -335,7 +321,6 @@ export default function WorkerRegisterPage() {
       setSelectedSkills((prev) => prev.filter((s) => remainingAllowed.has(s)));
     } else {
       nextCats = [...selectedCats, catId];
-      setCalcCat(catId);
       const addedMeta = liveTrades.find((t) => t.id === catId);
       if (addedMeta) {
         setSelectedSkills((prev) => {
@@ -763,27 +748,25 @@ export default function WorkerRegisterPage() {
       <main className="flex-1">
         {/* Compact Action-First Header Strip */}
         <section className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] border-b border-line">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
+          <div className="max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface/90 border border-line text-primary text-[11px] font-bold">
                 <VerifiedUserIcon sx={{ fontSize: 13 }} />
-                0% Fee · Prayagraj
+                Prayagraj Partner
               </span>
             </div>
             <h1 className="font-display text-xl sm:text-2xl font-extrabold text-ink tracking-tight mt-1.5">
               Join as a Technician
             </h1>
             <p className="text-xs sm:text-sm text-ink-secondary mt-0.5">
-              2 quick steps · Direct UPI payouts
+              2 simple steps to verify your profile and start getting jobs
             </p>
           </div>
         </section>
 
-        {/* Main Content (Edge-to-edge full screen on mobile, structured 2-column grid on desktop) */}
-        <section className="max-w-7xl mx-auto px-0 sm:px-6 py-0 sm:py-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 items-start">
-            {/* Primary Onboarding Section */}
-            <div ref={formCardRef} className="lg:col-span-8 space-y-2 sm:space-y-3">
+        {/* Main Content (Edge-to-edge full screen on mobile, clean centered form on desktop) */}
+        <section className="max-w-3xl mx-auto px-0 sm:px-6 py-0 sm:py-6">
+          <div ref={formCardRef} className="space-y-2 sm:space-y-3">
               {profileLoadError && (
                 <div className="bg-accent-red-light border-y sm:border sm:rounded-2xl border-accent-red/25 px-4 py-3 flex items-center justify-between gap-3 text-xs text-accent-red font-semibold">
                   <span>{profileLoadError}</span>
@@ -1058,9 +1041,6 @@ export default function WorkerRegisterPage() {
                                   <div className="min-w-0 flex-1">
                                     <p className="text-xs font-bold text-ink truncate">
                                       {trade.label}
-                                    </p>
-                                    <p className="text-[10px] font-semibold text-primary">
-                                      ₹{trade.ratePerJob}/job
                                     </p>
                                   </div>
                                   {active && (
@@ -1695,69 +1675,6 @@ export default function WorkerRegisterPage() {
                   </div>
                 )}
               </div>
-            </div>
-
-            {/* Compact Sidebar: Earnings Calculator */}
-            <aside className="lg:col-span-4 space-y-3">
-              <div className="bg-surface border-y sm:border border-line sm:rounded-2xl p-4 sm:p-5 sm:shadow-card space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-ink">Earnings Calculator</h2>
-                  <span className="text-[11px] font-bold text-primary">
-                    {activeTrade.label}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {liveTrades.map((t) => {
-                    const active = calcCat === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setCalcCat(t.id)}
-                        className={clsx(
-                          "px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer",
-                          active
-                            ? "bg-primary-cta text-white border-primary-cta"
-                            : "bg-elevated text-ink border-line hover:border-primary"
-                        )}
-                      >
-                        <TradeIcon category={t.id} size={14} />
-                        <span>{t.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-ink-secondary">Jobs / week</span>
-                    <span className="font-bold text-primary">{jobsPerWeek}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={10}
-                    max={40}
-                    step={2}
-                    value={jobsPerWeek}
-                    onChange={(e) => setJobsPerWeek(Number(e.target.value))}
-                    className="w-full accent-[#0F766E] cursor-pointer"
-                  />
-                </div>
-
-                <div className="bg-primary-tint/70 border border-primary/25 rounded-xl p-3.5 flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-semibold text-primary">Est. Monthly</p>
-                    <p className="text-[11px] text-ink-secondary">
-                      Avg ₹{activeTrade.ratePerJob}/job
-                    </p>
-                  </div>
-                  <span className="text-2xl font-extrabold text-primary">
-                    ₹{monthlyEarning.toLocaleString("en-IN")}
-                  </span>
-                </div>
-              </div>
-            </aside>
           </div>
         </section>
       </main>
