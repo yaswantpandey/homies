@@ -73,7 +73,7 @@ export default function ServicesMainPage() {
   } = useWindowedList(filteredServices, { itemHeight: 168, columns: 1, overscanRows: 4, threshold: 24 });
 
   return (
-    <div className="min-h-screen bg-fk-canvas">
+    <div className="min-h-screen bg-fk-canvas overflow-x-clip">
       
       {/* ─── Teal Subheader & Search ───────────────────── */}
       <section className="bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] text-ink py-8 px-4 sm:px-6 border-b border-line">

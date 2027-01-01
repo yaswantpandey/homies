@@ -33,8 +33,8 @@ export function ServiceCard({ service }: ServiceCardProps) {
     : 0;
 
   return (
-    <div className="bg-surface border border-line rounded-2xl p-3.5 sm:p-5 hover:border-primary/40 hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between gap-3 group min-w-0">
-      <div className="flex gap-3.5 sm:gap-4 items-start">
+    <div className="bg-surface border border-line rounded-2xl p-3.5 sm:p-5 hover:border-primary/40 hover:shadow-card-hover transition-all duration-200 flex flex-col justify-between gap-3 group min-w-0 overflow-hidden">
+      <div className="flex gap-3.5 sm:gap-4 items-start min-w-0">
         {/* Thumbnail */}
         <Link
           href={`/service/${service.id}`}
@@ -61,9 +61,9 @@ export function ServiceCard({ service }: ServiceCardProps) {
 
         {/* Details */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-2 min-w-0">
             <Link href={`/service/${service.id}`} className="min-w-0 flex-1">
-              <h3 className="text-sm sm:text-base font-bold text-ink leading-snug group-hover:text-primary transition-colors line-clamp-2">
+              <h3 className="text-sm sm:text-base font-bold text-ink leading-snug group-hover:text-primary transition-colors line-clamp-2 [overflow-wrap:anywhere]">
                 {service.name}
               </h3>
             </Link>
@@ -100,7 +100,7 @@ export function ServiceCard({ service }: ServiceCardProps) {
             <ServiceRatingBadge rating={service.rating} reviewCount={service.reviewCount} />
           </div>
 
-          <p className="text-xs text-ink-secondary mt-1.5 line-clamp-2 leading-relaxed">
+          <p className="text-xs text-ink-secondary mt-1.5 line-clamp-2 leading-relaxed [overflow-wrap:anywhere]">
             {service.description}
           </p>
         </div>
