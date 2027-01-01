@@ -227,8 +227,8 @@ export default function ServicesMainPage() {
       </section>
 
       {/* ─── Main Content Layout ────────────────────────────────────────── */}
-      <section className="max-w-7xl mx-auto px-0 sm:px-6 pt-0 sm:py-4 pb-32 md:pb-8">
-        <div className="flex gap-6">
+      <section className="max-w-7xl mx-auto px-0 sm:px-6 pt-0 sm:py-4 pb-32 md:pb-8 overflow-x-clip">
+        <div className="flex gap-6 min-w-0">
           {/* Main Service List Area */}
           <div className="flex-1 min-w-0">
             {/* Filter & Sort Control Bar */}
@@ -330,8 +330,8 @@ export default function ServicesMainPage() {
             {filteredServices.length > 0 ? (
               <div
                 ref={listRef}
-                className="sm:space-y-3.5"
-                style={{ paddingTop: topPaddingPx, paddingBottom: bottomPaddingPx }}
+                className="px-3 sm:px-0 pt-3 sm:pt-0 space-y-3 sm:space-y-3.5"
+                style={{ paddingTop: topPaddingPx ? `${topPaddingPx}px` : undefined, paddingBottom: bottomPaddingPx ? `${bottomPaddingPx}px` : undefined }}
               >
                 {windowedServices.map((service) => (
                   <ServiceCard key={service.id} service={service} />
@@ -361,17 +361,17 @@ export default function ServicesMainPage() {
 
             {/* Category Deep-Dive Teasers */}
             {selectedCategory === "all" && !searchQuery && (
-              <div className="mt-10 space-y-6">
-                <div className="bg-surface border border-line rounded-2xl p-5 shadow-card">
+              <div className="mt-8 sm:mt-10 space-y-6 px-3 sm:px-0">
+                <div className="bg-surface border border-line rounded-2xl p-4 sm:p-5 shadow-card">
                   <h3 className="text-base font-black text-ink mb-4">Browse Dedicated Category Pages</h3>
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {categories.map((cat) => (
                       <Link
                         key={cat.id}
                         href={`/services/${cat.id}`}
-                        className="p-3.5 bg-elevated/40 border border-line rounded-xl hover:border-primary hover:bg-surface hover:shadow-card transition-all group flex items-center justify-between gap-3"
+                        className="min-w-0 p-3.5 bg-elevated/40 border border-line rounded-xl hover:border-primary hover:bg-surface hover:shadow-card transition-all group flex items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
                           <div className="w-16 h-11 rounded-xl overflow-hidden shrink-0 border border-line bg-elevated">
                             <CategoryThumbnail
                               categoryId={cat.id}
@@ -381,7 +381,7 @@ export default function ServicesMainPage() {
                               className="w-full h-full object-cover object-[center_20%] group-hover:scale-105 motion-reduce:transform-none transition-transform duration-300"
                             />
                           </div>
-                          <div className="min-w-0">
+                          <div className="flex-1 min-w-0">
                             <h4 className="text-sm font-bold text-ink group-hover:text-primary transition-colors truncate">
                               {cat.label} Page
                             </h4>
