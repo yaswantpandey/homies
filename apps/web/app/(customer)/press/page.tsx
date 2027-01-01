@@ -60,7 +60,7 @@ export default function PressPage() {
               <p className="text-xs text-[#A9BAC3] font-medium mt-0.5">Prayagraj Localities</p>
             </div>
             <div className="p-3 bg-[#19262E] rounded-2xl border border-[#31434C]">
-              <p className="text-2xl sm:text-3xl font-black text-[#2DD4BF]">22</p>
+              <p className="text-2xl sm:text-3xl font-black text-[#2DD4BF]">153</p>
               <p className="text-xs text-[#A9BAC3] font-medium mt-0.5">Standardized Services</p>
             </div>
             <div className="p-3 bg-[#19262E] rounded-2xl border border-[#31434C]">

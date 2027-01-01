@@ -1,7 +1,7 @@
 import { isPlainObject } from "./security";
 
 export const defaultSettings = {
-  platformName: "Homies", city: "Prayagraj", commission: "25", serviceRadius: "10",
+  platformName: "Homies", city: "Prayagraj", commission: "10", serviceRadius: "10",
   minPayout: "500", maxDiscount: "30", autoAssign: true, maintenanceMode: false,
   notifs: {
     newBooking: true, kycSubmission: true, disputeRaised: true,

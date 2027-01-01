@@ -1871,7 +1871,7 @@ test("088 seed: POST returns 503 if DB missing, 200 on valid secret, and hides i
     );
     assert.equal(okRes.status, 200);
     assert.equal(supabase.tables.get("categories").size, 7);
-    assert.equal(supabase.tables.get("services").size, 22);
+    assert.equal(supabase.tables.get("services").size, 153);
 
     const failApi = load("app/api/seed/route.ts", {
       "@/lib/supabase-admin": {
@@ -2580,7 +2580,7 @@ test("120 worker/kyc-upload: validates auth, size, magic bytes and stores under 
 
 test("121 catalog defaults: fallback SERVICES contain zero fabricated ratings or review counts", () => {
   const { SERVICES } = load("lib/constants.ts");
-  assert.equal(SERVICES.length, 22);
+  assert.equal(SERVICES.length, 153);
   for (const svc of SERVICES) {
     assert.equal(svc.rating, 0, `${svc.id} should not hardcode a fake rating`);
     assert.equal(svc.reviewCount, 0, `${svc.id} should not hardcode a fake reviewCount`);
