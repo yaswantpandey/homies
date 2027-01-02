@@ -144,6 +144,14 @@ export default function WorkerPortalPage() {
   const [tab, setTab] = useState<"active" | "completed" | "profile">("active");
   const [completedLimit, setCompletedLimit] = useState(20);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested === "active" || requested === "completed" || requested === "profile") {
+      setTab(requested);
+    }
+  }, []);
+
   const [togglingAvail, setTogglingAvail] = useState(false);
   const [acceptingJobId, setAcceptingJobId] = useState<string | null>(null);
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
@@ -352,7 +360,7 @@ export default function WorkerPortalPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-hidden pb-20 md:pb-0">
-      <PartnerHeader />
+      <PartnerHeader hasWorker={Boolean(worker)} />
 
       <main className="flex-1 w-full">
         {/* 1. Loading Auth / Data */}

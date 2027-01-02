@@ -9,6 +9,7 @@ import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import LoginIcon from "@mui/icons-material/Login";
 import { clsx } from "clsx";
+import { useAuthStore } from "@/lib/store";
 
 interface PartnerBottomNavProps {
   mode: "portal" | "onboarding";
@@ -31,7 +32,10 @@ export function PartnerBottomNav({
   completedCount = 0,
   portalHref = "/worker",
 }: PartnerBottomNavProps) {
-  const showDashboardTabs = mode === "portal" && isSignedIn && hasWorker && Boolean(onSelectTab);
+  // Registered technicians keep the identical 4-tab partner nav across Portal and KYC pages.
+  const storeIsTechnician = useAuthStore((s) => s.user?.isTechnician === true);
+  const showDashboardTabs = isSignedIn && (hasWorker || storeIsTechnician);
+  const isKycPage = mode === "onboarding";
 
   const itemClass = (active: boolean) =>
     clsx(
@@ -53,78 +57,126 @@ export function PartnerBottomNav({
       <div className="grid grid-cols-4 items-center max-w-lg mx-auto px-1.5 py-1">
         {showDashboardTabs ? (
           <>
-            <button
-              type="button"
-              onClick={() => onSelectTab?.("active")}
-              aria-current={activeTab === "active" ? "page" : undefined}
-              className={itemClass(activeTab === "active")}
-            >
-              <span className={pillClass(activeTab === "active")}>
-                <WorkOutlineIcon sx={{ fontSize: 20 }} />
-                {activeCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary-cta text-white text-[9px] font-extrabold flex items-center justify-center">
-                    {activeCount > 99 ? "99+" : activeCount}
-                  </span>
-                )}
-              </span>
-              <span
-                className={clsx(
-                  "text-[10px] mt-0.5 leading-none",
-                  activeTab === "active" ? "font-bold text-primary" : "font-medium"
-                )}
+            {!isKycPage && onSelectTab ? (
+              <button
+                type="button"
+                onClick={() => onSelectTab("active")}
+                aria-current={activeTab === "active" ? "page" : undefined}
+                className={itemClass(activeTab === "active")}
               >
-                Jobs
-              </span>
-            </button>
+                <span className={pillClass(activeTab === "active")}>
+                  <WorkOutlineIcon sx={{ fontSize: 20 }} />
+                  {activeCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary-cta text-white text-[9px] font-extrabold flex items-center justify-center">
+                      {activeCount > 99 ? "99+" : activeCount}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={clsx(
+                    "text-[10px] mt-0.5 leading-none",
+                    activeTab === "active" ? "font-bold text-primary" : "font-medium"
+                  )}
+                >
+                  Jobs
+                </span>
+              </button>
+            ) : (
+              <Link href={portalHref} className={itemClass(false)}>
+                <span className={pillClass(false)}>
+                  <WorkOutlineIcon sx={{ fontSize: 20 }} />
+                  {activeCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-primary-cta text-white text-[9px] font-extrabold flex items-center justify-center">
+                      {activeCount > 99 ? "99+" : activeCount}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[10px] mt-0.5 leading-none font-medium">Jobs</span>
+              </Link>
+            )}
 
-            <button
-              type="button"
-              onClick={() => onSelectTab?.("completed")}
-              aria-current={activeTab === "completed" ? "page" : undefined}
-              className={itemClass(activeTab === "completed")}
-            >
-              <span className={pillClass(activeTab === "completed")}>
-                <HistoryIcon sx={{ fontSize: 20 }} />
-                {completedCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-elevated border border-line text-ink text-[9px] font-bold flex items-center justify-center">
-                    {completedCount > 99 ? "99+" : completedCount}
-                  </span>
-                )}
-              </span>
-              <span
-                className={clsx(
-                  "text-[10px] mt-0.5 leading-none",
-                  activeTab === "completed" ? "font-bold text-primary" : "font-medium"
-                )}
+            {!isKycPage && onSelectTab ? (
+              <button
+                type="button"
+                onClick={() => onSelectTab("completed")}
+                aria-current={activeTab === "completed" ? "page" : undefined}
+                className={itemClass(activeTab === "completed")}
               >
-                History
-              </span>
-            </button>
+                <span className={pillClass(activeTab === "completed")}>
+                  <HistoryIcon sx={{ fontSize: 20 }} />
+                  {completedCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-elevated border border-line text-ink text-[9px] font-bold flex items-center justify-center">
+                      {completedCount > 99 ? "99+" : completedCount}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className={clsx(
+                    "text-[10px] mt-0.5 leading-none",
+                    activeTab === "completed" ? "font-bold text-primary" : "font-medium"
+                  )}
+                >
+                  History
+                </span>
+              </button>
+            ) : (
+              <Link href={`${portalHref}?tab=completed`} className={itemClass(false)}>
+                <span className={pillClass(false)}>
+                  <HistoryIcon sx={{ fontSize: 20 }} />
+                  {completedCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-elevated border border-line text-ink text-[9px] font-bold flex items-center justify-center">
+                      {completedCount > 99 ? "99+" : completedCount}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[10px] mt-0.5 leading-none font-medium">History</span>
+              </Link>
+            )}
 
-            <button
-              type="button"
-              onClick={() => onSelectTab?.("profile")}
-              aria-current={activeTab === "profile" ? "page" : undefined}
-              className={itemClass(activeTab === "profile")}
-            >
-              <span className={pillClass(activeTab === "profile")}>
-                <PersonOutlineIcon sx={{ fontSize: 20 }} />
-              </span>
-              <span
-                className={clsx(
-                  "text-[10px] mt-0.5 leading-none",
-                  activeTab === "profile" ? "font-bold text-primary" : "font-medium"
-                )}
+            {!isKycPage && onSelectTab ? (
+              <button
+                type="button"
+                onClick={() => onSelectTab("profile")}
+                aria-current={activeTab === "profile" ? "page" : undefined}
+                className={itemClass(activeTab === "profile")}
               >
-                Profile
-              </span>
-            </button>
+                <span className={pillClass(activeTab === "profile")}>
+                  <PersonOutlineIcon sx={{ fontSize: 20 }} />
+                </span>
+                <span
+                  className={clsx(
+                    "text-[10px] mt-0.5 leading-none",
+                    activeTab === "profile" ? "font-bold text-primary" : "font-medium"
+                  )}
+                >
+                  Profile
+                </span>
+              </button>
+            ) : (
+              <Link href={`${portalHref}?tab=profile`} className={itemClass(false)}>
+                <span className={pillClass(false)}>
+                  <PersonOutlineIcon sx={{ fontSize: 20 }} />
+                </span>
+                <span className="text-[10px] mt-0.5 leading-none font-medium">Profile</span>
+              </Link>
+            )}
 
-            <Link href="/worker/register" className={itemClass(false)}>
-              <span className={pillClass(false)}>
+            <Link
+              href="/worker/register"
+              aria-current={isKycPage ? "page" : undefined}
+              className={itemClass(isKycPage)}
+            >
+              <span className={pillClass(isKycPage)}>
                 <BadgeOutlinedIcon sx={{ fontSize: 20 }} />
               </span>
-              <span className="text-[10px] mt-0.5 leading-none font-medium">KYC</span>
+              <span
+                className={clsx(
+                  "text-[10px] mt-0.5 leading-none",
+                  isKycPage ? "font-bold text-primary" : "font-medium"
+                )}
+              >
+                KYC
+              </span>
             </Link>
           </>
         ) : (

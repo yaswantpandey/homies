@@ -71,6 +71,27 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+async function resolvePostLoginRoute(accessToken: string, fallbackNext: string): Promise<string> {
+  if (fallbackNext.startsWith("/worker") || fallbackNext.startsWith("/partner-portal")) {
+    return fallbackNext;
+  }
+  try {
+    const res = await fetch("/api/profile", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      if (json?.role === "technician" || json?.profile?.isTechnician) {
+        return "/worker";
+      }
+    }
+  } catch {
+    // Fallback cleanly to intended next path
+  }
+  return fallbackNext;
+}
+
 export default function AuthPage() {
   const router = useRouter();
   const { setLoading: setStoreLoading, logout } = useAuthStore();
@@ -229,7 +250,8 @@ export default function AuthPage() {
         if (!data.user || !data.session) {
           throw new Error("Could not establish user session.");
         }
-        router.replace(getSafeNextUrl());
+        const target = await resolvePostLoginRoute(data.session.access_token, getSafeNextUrl());
+        router.replace(target);
       } else {
         const cleanName = name.trim();
         const { data, error: signUpErr } = await supabase.auth.signUp({
@@ -242,7 +264,8 @@ export default function AuthPage() {
         });
         if (signUpErr) throw signUpErr;
         if (data.user && data.session) {
-          router.replace(getSafeNextUrl());
+          const target = await resolvePostLoginRoute(data.session.access_token, getSafeNextUrl());
+          router.replace(target);
         } else {
           setNotice(
             `Verification link sent to ${cleanEmail}. Confirm your email and sign in.`

@@ -758,6 +758,7 @@ export default function WorkerRegisterPage() {
       <PartnerHeader
         partnerRef={existingWorker?.partnerRef}
         kycStatus={existingWorker?.kycStatus}
+        hasWorker={Boolean(existingWorker)}
       />
 
       <main className="flex-1">
@@ -1678,12 +1679,6 @@ export default function WorkerRegisterPage() {
                           >
                             Edit Details
                           </button>
-                          <Link
-                            href="/"
-                            className="px-4 py-2.5 rounded-xl border border-line text-xs font-semibold text-ink-secondary hover:text-ink hover:bg-elevated min-h-[42px] inline-flex items-center"
-                          >
-                            Store Home
-                          </Link>
                         </div>
                       </div>
                     )}

@@ -3381,4 +3381,15 @@ test("136 role isolation: blocks registered technicians from booking services (4
   assert.match(bookingUiSrc, /Booking Is Restricted to Customers/);
   assert.match(profileUiSrc, /Technician Partner Account/);
   assert.match(cartDrawerSrc, /user\?\.isTechnician/);
+
+  const bottomNavSrc = readFileSync(resolve(WEB_ROOT, "components/worker/PartnerBottomNav.tsx"), "utf8");
+  const partnerHeaderSrc = readFileSync(resolve(WEB_ROOT, "components/worker/PartnerHeader.tsx"), "utf8");
+  const customerLayoutSrc = readFileSync(resolve(WEB_ROOT, "app/(customer)/layout.tsx"), "utf8");
+  const redirectSrc = readFileSync(resolve(WEB_ROOT, "components/auth/TechnicianStoreRedirect.tsx"), "utf8");
+  assert.match(bottomNavSrc, /\?tab=completed/);
+  assert.match(bottomNavSrc, /\?tab=profile/);
+  assert.match(bottomNavSrc, /hasWorker \|\| storeIsTechnician/);
+  assert.match(partnerHeaderSrc, /!isRegisteredTechnician/);
+  assert.match(customerLayoutSrc, /TechnicianStoreRedirect/);
+  assert.match(redirectSrc, /router\.replace\("\/worker"\)/);
 });

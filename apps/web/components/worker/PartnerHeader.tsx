@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useFirebaseAuth } from "@/components/auth/AuthProvider";
+import { useAuthStore } from "@/lib/store";
 import { HomiesLogo } from "@/components/ui/HomiesLogo";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import StorefrontIcon from "@mui/icons-material/Storefront";
@@ -18,23 +19,27 @@ import { clsx } from "clsx";
 interface PartnerHeaderProps {
   partnerRef?: string;
   kycStatus?: "PENDING" | "VERIFIED" | "REJECTED";
+  hasWorker?: boolean;
 }
 
-export function PartnerHeader(_props: PartnerHeaderProps = {}) {
+export function PartnerHeader({ hasWorker }: PartnerHeaderProps = {}) {
   const pathname = usePathname();
   const { firebaseUser, loading } = useFirebaseAuth();
+  const storeIsTechnician = useAuthStore((s) => s.user?.isTechnician === true);
   const { resolvedTheme, cycleTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
 
   const isOnboarding = Boolean(pathname?.startsWith("/worker/register"));
   const portalRoute = pathname?.startsWith("/partner-portal") ? "/partner-portal" : "/worker";
   const authNext = isOnboarding ? "/worker/register" : portalRoute;
+  const isRegisteredTechnician = Boolean(firebaseUser) && (Boolean(hasWorker) || storeIsTechnician);
 
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
       const { getSupabaseBrowserClient } = await import("@/lib/supabase");
       await getSupabaseBrowserClient().auth.signOut({ scope: "local" });
+      useAuthStore.getState().logout();
       window.location.href = authNext;
     } catch {
       setSigningOut(false);
@@ -45,8 +50,11 @@ export function PartnerHeader(_props: PartnerHeaderProps = {}) {
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-line text-ink shadow-navbar">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
         <div className="h-14 sm:h-16 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2">
-          {/* Brand */}
-          <Link href={isOnboarding ? "/" : portalRoute} className="flex items-center shrink-0 min-w-0 justify-self-start">
+          {/* Brand: Keep signed-in partners anchored to their job portal, never customer store */}
+          <Link
+            href={isRegisteredTechnician ? portalRoute : isOnboarding ? "/" : portalRoute}
+            className="flex items-center shrink-0 min-w-0 justify-self-start"
+          >
             <HomiesLogo
               size="sm"
               darkText
@@ -105,14 +113,16 @@ export function PartnerHeader(_props: PartnerHeaderProps = {}) {
               )}
             </button>
 
-            <Link
-              href="/"
-              aria-label="Open Customer Store"
-              className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-ink hover:text-primary w-9 h-9 sm:w-auto sm:px-2.5 sm:py-2 rounded-xl border border-line sm:border-transparent bg-elevated sm:bg-transparent hover:bg-elevated transition-colors shrink-0 whitespace-nowrap"
-            >
-              <StorefrontIcon sx={{ fontSize: 16 }} />
-              <span className="hidden sm:inline">Store</span>
-            </Link>
+            {!isRegisteredTechnician && (
+              <Link
+                href="/"
+                aria-label="Open Customer Store"
+                className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-ink hover:text-primary w-9 h-9 sm:w-auto sm:px-2.5 sm:py-2 rounded-xl border border-line sm:border-transparent bg-elevated sm:bg-transparent hover:bg-elevated transition-colors shrink-0 whitespace-nowrap"
+              >
+                <StorefrontIcon sx={{ fontSize: 16 }} />
+                <span className="hidden sm:inline">Store</span>
+              </Link>
+            )}
 
             {loading ? (
               <div className="w-9 sm:w-20 h-9 rounded-xl bg-elevated animate-pulse shrink-0" />
