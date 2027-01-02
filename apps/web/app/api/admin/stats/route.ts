@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
     const [
       totalBookingsRes,
       activeBookingsRes,
+      unassignedBookingsRes,
       completedRes,
       settledRes,
       disputesRes,
@@ -34,6 +35,11 @@ export async function GET(req: NextRequest) {
           "ON_THE_WAY",
           "JOB_STARTED",
         ]),
+      supabase
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "BOOKING_CONFIRMED")
+        .is("worker_id", null),
       supabase
         .from("bookings")
         .select("id", { count: "exact", head: true })
@@ -61,8 +67,8 @@ export async function GET(req: NextRequest) {
       supabase.from("categories").select("id", { count: "exact", head: true }),
     ]);
 
-    if ([totalBookingsRes, activeBookingsRes, completedRes, settledRes, disputesRes,
-      totalWorkersRes, verifiedWorkersRes, pendingKycRes, totalCustomersRes,
+    if ([totalBookingsRes, activeBookingsRes, unassignedBookingsRes, completedRes, settledRes,
+      disputesRes, totalWorkersRes, verifiedWorkersRes, pendingKycRes, totalCustomersRes,
       totalServicesRes, totalCategoriesRes].some((result) => result.error)) {
       return NextResponse.json({ error: "Unable to read dashboard statistics" }, { status: 503 });
     }
@@ -75,6 +81,7 @@ export async function GET(req: NextRequest) {
     const stats = {
       totalBookings: totalBookingsRes.count ?? 0,
       activeBookings: activeBookingsRes.count ?? 0,
+      unassignedBookings: unassignedBookingsRes.count ?? 0,
       completedBookings: (completedRes.count ?? 0) + (settledRes.count ?? settledRows.length),
       totalWorkers: totalWorkersRes.count ?? 0,
       verifiedWorkers: verifiedWorkersRes.count ?? 0,

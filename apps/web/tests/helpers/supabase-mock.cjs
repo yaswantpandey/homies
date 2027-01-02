@@ -614,11 +614,17 @@ function loadWebModule(file, imports = {}) {
     if (name === "@/lib/health-score") {
       return loadWebModule("lib/health-score.ts", imports);
     }
+    if (name === "@/lib/dispatch-matching") {
+      return loadWebModule("lib/dispatch-matching.ts", imports);
+    }
     if (name === "./location") {
       return loadWebModule("lib/location.ts", imports);
     }
     if (name === "@/public/osm/coverage") {
       return require(resolve(WEB_ROOT, "public/osm/coverage.js"));
+    }
+    if (name === "@/public/osm/zones") {
+      return require(resolve(WEB_ROOT, "public/osm/zones.js"));
     }
     throw new Error(`Unexpected import in ${file}: ${name}`);
   };

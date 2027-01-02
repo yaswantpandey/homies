@@ -27,7 +27,7 @@ import type { Booking, BookingStatus, ServiceReview } from "@/lib/types";
 import { clsx } from "clsx";
 import { invalidateCatalogCache } from "@/lib/use-catalog";
 
-type Order = Booking & { serviceName: string };
+type Order = Booking & { serviceName: string; workerId?: string | null };
 type OrderFilter = "all" | "active" | "completed";
 
 export default function OrdersPage() {
@@ -338,11 +338,24 @@ function Orders({ user }: { user: AuthSessionUser }) {
       </div>
 
       <div className="max-w-4xl mx-auto px-0 sm:px-6 py-0 sm:py-6 space-y-3 sm:space-y-6">
-        {isNewOrder && (
-          <div className="bg-primary-tint border-y sm:border border-primary/25 sm:rounded-2xl px-4 py-3 text-xs font-bold text-primary">
-            ✓ Booking confirmed! Pay ₹ cash directly after work completion &amp; End OTP verification.
-          </div>
-        )}
+        {isNewOrder && (() => {
+          const latest = orders[0];
+          const autoAssigned =
+            Boolean(latest?.workerId) &&
+            Boolean(latest?.workerName) &&
+            latest?.workerName !== "Being Assigned";
+          const queuedForAdmin =
+            latest?.status === "BOOKING_CONFIRMED" && !latest?.workerId;
+          return (
+            <div className="bg-primary-tint border-y sm:border border-primary/25 sm:rounded-2xl px-4 py-3 text-xs font-bold text-primary">
+              {autoAssigned
+                ? `✓ Booking confirmed & auto-assigned to ${latest.workerName}! Share your Booking Start OTP when they arrive and pay ₹ cash after End OTP verification.`
+                : queuedForAdmin
+                ? "✓ Booking confirmed & queued for Admin Dispatch! No nearby online technician auto-matched yet — our dispatch team is assigning your partner shortly."
+                : "✓ Booking confirmed! Pay ₹ cash directly after work completion & End OTP verification."}
+            </div>
+          );
+        })()}
         {filteredOrders.length === 0 ? (
           <div className="bg-white border-y sm:border border-fk-border rounded-none sm:rounded-2xl p-8 text-center">
             <p className="text-sm font-bold text-text-secondary">

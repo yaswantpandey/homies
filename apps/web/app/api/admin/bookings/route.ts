@@ -1,5 +1,10 @@
 import { authenticate } from "@/lib/api-auth";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  normalizeServiceRadiusKm,
+  pickBestAutoAssignTechnician,
+  toDispatchCandidate,
+} from "@/lib/dispatch-matching";
 import { mapBookingRow } from "@/lib/mappers";
 import {
   isPlainObject,
@@ -149,7 +154,9 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
-  if (Object.keys(dbPatch).length === 0 && assignWorkerId === null) {
+  const wantsAutoAssign = body.autoAssign === true;
+
+  if (Object.keys(dbPatch).length === 0 && assignWorkerId === null && !wantsAutoAssign) {
     return NextResponse.json({ error: "No booking updates supplied" }, { status: 400 });
   }
 
@@ -175,6 +182,111 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Booking changed. Refresh and reopen it." }, { status: 409 });
     }
 
+    let autoDispatchMatch: {
+      areaType: string;
+      distanceKm: number | null;
+      radiusKm: number;
+      subskillMatch: boolean;
+      reasonLabel: string;
+    } | null = null;
+    let preloadedWorker: Record<string, unknown> | null = null;
+
+    if (wantsAutoAssign && assignWorkerId === null) {
+      const [
+        { data: settingsRow },
+        { data: workersData, error: workersErr },
+        { data: activeLoadRows },
+        serviceSubRes,
+      ] = await Promise.all([
+        supabase.from("platform_settings").select("service_radius").eq("id", "platform").maybeSingle(),
+        supabase
+          .from("workers")
+          .select("*")
+          .eq("kyc_status", "VERIFIED")
+          .eq("is_available", true)
+          .limit(100),
+        supabase
+          .from("bookings")
+          .select("worker_id")
+          .in("status", ["TECHNICIAN_ASSIGNED", "ON_THE_WAY", "JOB_STARTED"]),
+        typeof existing.service_id === "string" && existing.service_id
+          ? supabase.from("services").select("subcategory").eq("id", existing.service_id).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+      if (workersErr) {
+        return NextResponse.json({ error: "Unable to load technicians for auto-dispatch" }, { status: 503 });
+      }
+
+      const radiusKm = normalizeServiceRadiusKm(
+        (settingsRow as Record<string, unknown> | null)?.service_radius,
+        10
+      );
+      const activeLoadMap = new Map<string, number>();
+      if (Array.isArray(activeLoadRows)) {
+        for (const row of activeLoadRows) {
+          const wid = (row as Record<string, unknown>)?.worker_id;
+          if (typeof wid === "string" && wid) {
+            activeLoadMap.set(wid, (activeLoadMap.get(wid) ?? 0) + 1);
+          }
+        }
+      }
+
+      const candidates = (Array.isArray(workersData) ? workersData : []).map((raw) => {
+        const w = raw as Record<string, unknown>;
+        return toDispatchCandidate(w, activeLoadMap.get(String(w.id ?? "")) ?? 0);
+      });
+
+      const addr = isPlainObject(existing.address) ? existing.address : {};
+      const targetPin = typeof addr.pincode === "string" ? addr.pincode : "";
+      const targetLat = typeof addr.latitude === "number" ? addr.latitude : null;
+      const targetLng = typeof addr.longitude === "number" ? addr.longitude : null;
+      const targetCategory =
+        typeof existing.service_category === "string" && existing.service_category
+          ? existing.service_category
+          : "electrical";
+      const serviceSubcategory =
+        typeof (serviceSubRes.data as Record<string, unknown> | null)?.subcategory === "string"
+          ? String((serviceSubRes.data as Record<string, unknown>).subcategory)
+          : "";
+
+      const chosen = pickBestAutoAssignTechnician(
+        {
+          category: targetCategory,
+          subcategory: serviceSubcategory,
+          pincode: targetPin,
+          latitude: targetLat,
+          longitude: targetLng,
+        },
+        candidates,
+        radiusKm
+      );
+
+      if (!chosen) {
+        return NextResponse.json(
+          {
+            error: `No verified online technician matching this service was found within ${radiusKm} km. Assign a technician manually below.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      assignWorkerId = chosen.worker.id;
+      preloadedWorker = {
+        id: chosen.worker.id,
+        name: chosen.worker.name,
+        phone: chosen.worker.phone,
+        kyc_status: "VERIFIED",
+      };
+      autoDispatchMatch = {
+        areaType: chosen.areaType,
+        distanceKm: chosen.distanceKm,
+        radiusKm,
+        subskillMatch: chosen.subskillMatch,
+        reasonLabel: chosen.reasonLabel,
+      };
+    }
+
     if (assignWorkerId === "") {
       dbPatch.worker_id = null;
       dbPatch.worker_name = null;
@@ -183,15 +295,18 @@ export async function PATCH(req: NextRequest) {
         dbPatch.status = "BOOKING_CONFIRMED";
       }
     } else if (assignWorkerId) {
-      const { data: workerRow } = await supabase
-        .from("workers")
-        .select("id, name, phone, kyc_status")
-        .eq("id", assignWorkerId)
-        .maybeSingle();
-      if (!workerRow) {
-        return NextResponse.json({ error: "Selected technician not found" }, { status: 404 });
+      let worker = preloadedWorker;
+      if (!worker) {
+        const { data: workerRow } = await supabase
+          .from("workers")
+          .select("id, name, phone, kyc_status")
+          .eq("id", assignWorkerId)
+          .maybeSingle();
+        if (!workerRow) {
+          return NextResponse.json({ error: "Selected technician not found" }, { status: 404 });
+        }
+        worker = workerRow as Record<string, unknown>;
       }
-      const worker = workerRow as Record<string, unknown>;
       if (worker.kyc_status !== "VERIFIED") {
         return NextResponse.json(
           { error: "Only VERIFIED technicians can be assigned to bookings." },
@@ -234,6 +349,7 @@ export async function PATCH(req: NextRequest) {
       {
         success: true,
         booking: mapBookingRow(updatedRow as Record<string, unknown>, { stripOtps: true }),
+        ...(autoDispatchMatch ? { dispatch: autoDispatchMatch } : {}),
       },
       { headers: { "Cache-Control": "private, no-store" } }
     );

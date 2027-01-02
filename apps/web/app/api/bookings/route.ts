@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes, randomInt } from "node:crypto";
 import { authenticate } from "@/lib/api-auth";
 import { recordDeadLetter } from "@/lib/dead-letter";
+import {
+  normalizeServiceRadiusKm,
+  pickBestAutoAssignTechnician,
+  toDispatchCandidate,
+} from "@/lib/dispatch-matching";
 import { mapBookingRow } from "@/lib/mappers";
 import { validSchedule } from "@/lib/service-schedule";
 import { calculateBookingLinePricing } from "@/lib/pricing-helpers";
@@ -139,7 +144,7 @@ export async function POST(req: NextRequest) {
 
     const { data: settingsRow, error: settingsError } = await supabase
       .from("platform_settings")
-      .select("maintenance_mode, auto_assign")
+      .select("maintenance_mode, auto_assign, service_radius")
       .eq("id", "platform")
       .maybeSingle();
 
@@ -203,6 +208,8 @@ export async function POST(req: NextRequest) {
     const serviceName = typeof service.name === "string" ? service.name : "Home Service";
     const serviceCategory =
       typeof service.category === "string" ? service.category : "electrical";
+    const serviceSubcategory =
+      typeof service.subcategory === "string" ? service.subcategory : "";
     const serviceImage =
       typeof (service.image_url ?? service.imageUrl) === "string"
         ? String(service.image_url ?? service.imageUrl)
@@ -280,17 +287,37 @@ export async function POST(req: NextRequest) {
 
     const bookingId = `bk_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
 
+    const radiusKm = normalizeServiceRadiusKm(settings?.service_radius, 10);
     let workerName = "Being Assigned";
     let workerPhone = "";
     let workerId: string | null = null;
+    let dispatchMeta: {
+      mode: "AUTO_ASSIGNED" | "ADMIN_QUEUE" | "MANUAL";
+      areaType: "EXACT_PINCODE" | "NEARBY_RADIUS" | "PAN_AREA" | "OUT_OF_RANGE" | null;
+      distanceKm: number | null;
+      radiusKm: number;
+      subskillMatch: boolean;
+    } = {
+      mode: settings?.auto_assign === false ? "MANUAL" : "ADMIN_QUEUE",
+      areaType: null,
+      distanceKm: null,
+      radiusKm,
+      subskillMatch: false,
+    };
 
     if (settings?.auto_assign !== false) {
-      const { data: workersData, error: workersErr } = await supabase
-        .from("workers")
-        .select("*")
-        .eq("kyc_status", "VERIFIED")
-        .eq("is_available", true)
-        .limit(50);
+      const [{ data: workersData, error: workersErr }, { data: activeLoadRows }] = await Promise.all([
+        supabase
+          .from("workers")
+          .select("*")
+          .eq("kyc_status", "VERIFIED")
+          .eq("is_available", true)
+          .limit(100),
+        supabase
+          .from("bookings")
+          .select("worker_id")
+          .in("status", ["TECHNICIAN_ASSIGNED", "ON_THE_WAY", "JOB_STARTED"]),
+      ]);
 
       if (workersErr) {
         await recordDeadLetter(supabase, {
@@ -300,41 +327,45 @@ export async function POST(req: NextRequest) {
           error: workersErr,
         });
       } else if (Array.isArray(workersData) && workersData.length > 0) {
-        const lowerCat = serviceCategory.toLowerCase();
-        const matching = workersData.filter((raw) => {
+        const activeLoadMap = new Map<string, number>();
+        if (Array.isArray(activeLoadRows)) {
+          for (const row of activeLoadRows) {
+            const wid = (row as Record<string, unknown>)?.worker_id;
+            if (typeof wid === "string" && wid) {
+              activeLoadMap.set(wid, (activeLoadMap.get(wid) ?? 0) + 1);
+            }
+          }
+        }
+
+        const candidates = workersData.map((raw) => {
           const w = raw as Record<string, unknown>;
-          if ((w.is_available ?? w.isAvailable) !== true) return false;
-          const pins = w.service_pincodes ?? w.servicePincodes;
-          if (Array.isArray(pins) && pins.length && !pins.includes(pincode)) return false;
-          const skills = Array.isArray(w.skills) ? w.skills : [];
-          const cats = Array.isArray(w.categories) ? w.categories : [];
-          const primary = String(w.primary_category ?? w.primaryCategory ?? "").toLowerCase();
-          return (
-            primary === lowerCat ||
-            cats.some((c) => String(c).toLowerCase() === lowerCat) ||
-            skills.some((s) => String(s).toLowerCase() === lowerCat)
-          );
+          const wid = String(w.id ?? "");
+          return toDispatchCandidate(w, activeLoadMap.get(wid) ?? 0);
         });
 
-        if (matching.length > 0) {
-          matching.sort((aRaw, bRaw) => {
-            const wa = aRaw as Record<string, unknown>;
-            const wb = bRaw as Record<string, unknown>;
-            const aPins = Array.isArray(wa.service_pincodes ?? wa.servicePincodes)
-              ? ((wa.service_pincodes ?? wa.servicePincodes) as unknown[])
-              : [];
-            const bPins = Array.isArray(wb.service_pincodes ?? wb.servicePincodes)
-              ? ((wb.service_pincodes ?? wb.servicePincodes) as unknown[])
-              : [];
-            const aPinMatch = aPins.includes(pincode) ? 0 : 1;
-            const bPinMatch = bPins.includes(pincode) ? 0 : 1;
-            if (aPinMatch !== bPinMatch) return aPinMatch - bPinMatch;
-            return Number(wa.jobs || 0) - Number(wb.jobs || 0);
-          });
-          const chosen = matching[0] as Record<string, unknown>;
-          workerId = String(chosen.id);
-          workerName = typeof chosen.name === "string" ? chosen.name : "Assigned Partner";
-          workerPhone = typeof chosen.phone === "string" ? chosen.phone : "";
+        const match = pickBestAutoAssignTechnician(
+          {
+            category: serviceCategory,
+            subcategory: serviceSubcategory,
+            pincode,
+            latitude: typeof lat === "number" ? lat : null,
+            longitude: typeof lng === "number" ? lng : null,
+          },
+          candidates,
+          radiusKm
+        );
+
+        if (match) {
+          workerId = match.worker.id;
+          workerName = match.worker.name;
+          workerPhone = match.worker.phone;
+          dispatchMeta = {
+            mode: "AUTO_ASSIGNED",
+            areaType: match.areaType,
+            distanceKm: match.distanceKm,
+            radiusKm,
+            subskillMatch: match.subskillMatch,
+          };
         }
       }
     }
@@ -389,10 +420,21 @@ export async function POST(req: NextRequest) {
     });
     const isReplay = resultObj.idempotent === true;
 
+    const effectiveDispatch = isReplay
+      ? {
+          mode: booking.workerId ? ("AUTO_ASSIGNED" as const) : ("ADMIN_QUEUE" as const),
+          areaType: booking.workerId ? ("EXACT_PINCODE" as const) : null,
+          distanceKm: null,
+          radiusKm,
+          subskillMatch: false,
+        }
+      : dispatchMeta;
+
     return NextResponse.json(
       {
         success: true,
         booking,
+        dispatch: effectiveDispatch,
         ...(isReplay ? { idempotentReplay: true } : {}),
       },
       {

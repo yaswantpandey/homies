@@ -53,6 +53,8 @@ export function bookingRow(b: BookingRow) {
     category: String(b.serviceCategory || ""),
     city: String(b.address?.city || "—"),
     pincode: String(b.address?.pincode || ""),
+    latitude: typeof b.address?.latitude === "number" ? b.address.latitude : null,
+    longitude: typeof b.address?.longitude === "number" ? b.address.longitude : null,
     fullAddress: addressParts.join(", ") || "—",
     scheduledAt: String(b.scheduledAt || "—"),
     notes: String(b.notes || ""),

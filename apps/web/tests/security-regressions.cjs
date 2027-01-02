@@ -3108,3 +3108,171 @@ test("133 in-app otp: BookingOtpPanel exposes Start/End OTP stages across orders
   assert.match(workerSrc, /Start OTP/);
   assert.match(workerSrc, /End OTP/);
 });
+
+test("134 auto-dispatch: matches nearby area + job subskill, queues admin fallback when none nearby, and supports admin dispatch API", async () => {
+  const supabase = createSupabaseMock({
+    platform_settings: { platform: { id: "platform", auto_assign: true, service_radius: "10" } },
+    services: {
+      s_fan: {
+        id: "s_fan",
+        name: "Fan Installation",
+        category: "electrical",
+        subcategory: "Fans & Lighting",
+        base_price: 75,
+        is_active: true,
+      },
+    },
+    workers: {
+      w_exact: {
+        id: "w_exact",
+        name: "Exact PIN Tech",
+        phone: "+919000000001",
+        kyc_status: "VERIFIED",
+        is_available: true,
+        primary_category: "electrical",
+        categories: ["electrical"],
+        skills: ["electrical"],
+        subskills: [],
+        service_pincodes: ["211001"],
+        jobs: 2,
+        rating: 4.7,
+      },
+      w_nearby: {
+        id: "w_nearby",
+        name: "Tagore Town Fan Expert",
+        phone: "+919000000002",
+        kyc_status: "VERIFIED",
+        is_available: true,
+        primary_category: "electrical",
+        categories: ["electrical"],
+        skills: ["electrical"],
+        subskills: ["Fans & Lighting"],
+        service_pincodes: ["211002"],
+        jobs: 4,
+        rating: 4.9,
+      },
+      w_far: {
+        id: "w_far",
+        name: "Outskirts Tech",
+        phone: "+919000000003",
+        kyc_status: "VERIFIED",
+        is_available: true,
+        primary_category: "electrical",
+        categories: ["electrical"],
+        skills: ["electrical"],
+        subskills: ["Fans & Lighting"],
+        service_pincodes: ["212305"],
+        jobs: 0,
+        rating: 5.0,
+      },
+      w_plumber: {
+        id: "w_plumber",
+        name: "Wrong Trade Tech",
+        phone: "+919000000004",
+        kyc_status: "VERIFIED",
+        is_available: true,
+        primary_category: "plumbing",
+        categories: ["plumbing"],
+        skills: ["plumbing"],
+        service_pincodes: ["211001"],
+        jobs: 0,
+        rating: 5.0,
+      },
+      w_offline: {
+        id: "w_offline",
+        name: "Offline Exact Tech",
+        phone: "+919000000005",
+        kyc_status: "VERIFIED",
+        is_available: false,
+        primary_category: "electrical",
+        categories: ["electrical"],
+        skills: ["electrical"],
+        service_pincodes: ["211001"],
+        jobs: 0,
+        rating: 5.0,
+      },
+    },
+  });
+
+  const bookingsApi = load("app/api/bookings/route.ts", {
+    "@/lib/api-auth": nonAdminForbidden,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  const statsApi = load("app/api/admin/stats/route.ts", {
+    "@/lib/api-auth": admin,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  const adminBookingsApi = load("app/api/admin/bookings/route.ts", {
+    "@/lib/api-auth": admin,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+
+  const addr211001 = {
+    line1: "12 MG Marg, Civil Lines",
+    latitude: 25.452,
+    longitude: 81.834,
+    pincode: "211001",
+    city: "Prayagraj",
+    state: "Uttar Pradesh",
+  };
+
+  // 1) Exact PIN verified online electrician wins over nearby/outside/other trades
+  const exactRes = await bookingsApi.POST(
+    request({ serviceId: "s_fan", scheduledAt: futureSlot, address: addr211001 })
+  );
+  assert.equal(exactRes.status, 201);
+  assert.equal(exactRes.body.booking.workerId, "w_exact");
+  assert.equal(exactRes.body.booking.status, "TECHNICIAN_ASSIGNED");
+  assert.equal(exactRes.body.dispatch.mode, "AUTO_ASSIGNED");
+  assert.equal(exactRes.body.dispatch.areaType, "EXACT_PINCODE");
+
+  // 2) If no exact PIN electrician is online, match verified nearby electrician within 10 km (211002 -> ~2.8 km)
+  supabase.tables.get("workers").get("w_exact").is_available = false;
+  const nearbyRes = await bookingsApi.POST(
+    request({ serviceId: "s_fan", scheduledAt: futureSlot, address: addr211001 })
+  );
+  assert.equal(nearbyRes.status, 201);
+  assert.equal(nearbyRes.body.booking.workerId, "w_nearby");
+  assert.equal(nearbyRes.body.booking.status, "TECHNICIAN_ASSIGNED");
+  assert.equal(nearbyRes.body.dispatch.mode, "AUTO_ASSIGNED");
+  assert.equal(nearbyRes.body.dispatch.areaType, "NEARBY_RADIUS");
+  assert.equal(nearbyRes.body.dispatch.subskillMatch, true);
+  assert.ok(nearbyRes.body.dispatch.distanceKm > 0 && nearbyRes.body.dispatch.distanceKm <= 10);
+
+  // 3) If no verified online nearby electrician exists, queue to Admin Dashboard (BOOKING_CONFIRMED, workerId null)
+  supabase.tables.get("workers").get("w_nearby").is_available = false;
+  const queuedRes = await bookingsApi.POST(
+    request({ serviceId: "s_fan", scheduledAt: futureSlot, address: addr211001 })
+  );
+  assert.equal(queuedRes.status, 201);
+  const queuedId = queuedRes.body.booking.id;
+  assert.equal(queuedRes.body.booking.workerId, null);
+  assert.equal(queuedRes.body.booking.workerName, "Being Assigned");
+  assert.equal(queuedRes.body.booking.status, "BOOKING_CONFIRMED");
+  assert.equal(queuedRes.body.dispatch.mode, "ADMIN_QUEUE");
+
+  // 4) Admin stats report 1 unassigned booking awaiting Admin dispatch
+  const statsBefore = await statsApi.GET(request({}, "Bearer admin"));
+  assert.equal(statsBefore.status, 200);
+  assert.equal(statsBefore.body.stats.unassignedBookings, 1);
+
+  // 5) Admin Auto-Assign Nearby returns 409 when none nearby, then succeeds once nearby partner goes online
+  const retryFail = await adminBookingsApi.PATCH(
+    request({ bookingId: queuedId, autoAssign: true }, "Bearer admin")
+  );
+  assert.equal(retryFail.status, 409);
+  assert.match(retryFail.body.error, /No verified online technician/i);
+
+  supabase.tables.get("workers").get("w_nearby").is_available = true;
+  const retryOk = await adminBookingsApi.PATCH(
+    request({ bookingId: queuedId, autoAssign: true }, "Bearer admin")
+  );
+  assert.equal(retryOk.status, 200);
+  assert.equal(retryOk.body.booking.workerId, "w_nearby");
+  assert.equal(retryOk.body.booking.status, "TECHNICIAN_ASSIGNED");
+  assert.equal(retryOk.body.dispatch.areaType, "NEARBY_RADIUS");
+
+  const statsAfter = await statsApi.GET(request({}, "Bearer admin"));
+  assert.equal(statsAfter.status, 200);
+  assert.equal(statsAfter.body.stats.unassignedBookings, 0);
+});

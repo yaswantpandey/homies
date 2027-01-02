@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import SearchIcon from "@mui/icons-material/Search";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -14,7 +14,8 @@ import DownloadIcon from "@mui/icons-material/Download";
 import { clsx } from "clsx";
 
 import { adminRequest, useAdminData } from "@/lib/admin-client";
-import { BookingList, bookingRow } from "@/lib/admin-bookings";
+import { BookingList, BookingRow, bookingRow } from "@/lib/admin-bookings";
+import { rankTechniciansForBooking } from "@/lib/dispatch-matching";
 import { useWindowedList } from "@/lib/use-windowed-list";
 import { formatCsvCell } from "@/lib/security";
 
@@ -101,6 +102,8 @@ export default function BookingsPage() {
   } | null>(null);
   const [savingBooking, setSavingBooking] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const initialQueryRef = useRef<string | null>(null);
+  const autoExpandedRef = useRef(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -111,6 +114,7 @@ export default function BookingsPage() {
     const queryParam = params.get("q");
     if (queryParam) {
       setSearch(queryParam);
+      initialQueryRef.current = queryParam;
     }
   }, []);
 
@@ -126,11 +130,34 @@ export default function BookingsPage() {
       name: string;
       primaryCategory?: string;
       categories?: string[];
+      skills?: string[];
+      subskills?: string[];
+      servicePincodes?: string[];
       pincode?: string;
+      isAvailable?: boolean;
+      jobs?: number;
+      rating?: number;
     }>;
   }>("workers?status=VERIFIED");
   const verifiedWorkers = verifiedWorkersQuery.data?.workers ?? [];
-  const bookings = data?.bookings.map(bookingRow) ?? [];
+  const bookings = useMemo(() => data?.bookings.map(bookingRow) ?? [], [data]);
+
+  useEffect(() => {
+    if (autoExpandedRef.current || !initialQueryRef.current || bookings.length === 0) return;
+    const match = bookings.find((b) => b.id === initialQueryRef.current);
+    if (match) {
+      autoExpandedRef.current = true;
+      setExpandedId(match.id);
+      setDraft({
+        bookingId: match.id,
+        expectedUpdatedAt: match.updatedAt,
+        status: match.status,
+        workerId: match.workerId || "",
+        totalAmount: String(match.amount),
+        adminNote: match.adminNote || "",
+      });
+    }
+  }, [bookings]);
 
   const q = search.trim().toLowerCase();
   const filtered = bookings.filter((b) => {
@@ -214,6 +241,45 @@ export default function BookingsPage() {
       setSaveMessage({
         ok: false,
         text: err instanceof Error ? err.message : "Could not update booking.",
+      });
+    } finally {
+      setSavingBooking(false);
+    }
+  }
+
+  async function handleAutoAssignNearby(b: (typeof bookings)[number]) {
+    if (savingBooking) return;
+    setSavingBooking(true);
+    setSaveMessage(null);
+    try {
+      const res = await adminRequest<{
+        booking?: BookingRow;
+        dispatch?: { reasonLabel?: string };
+      }>("bookings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          bookingId: b.id,
+          expectedUpdatedAt: b.updatedAt,
+          autoAssign: true,
+        }),
+      });
+      const assignedName = res.booking?.workerName || "nearby technician";
+      setSaveMessage({
+        ok: true,
+        text: `Auto-assigned to ${assignedName}${
+          res.dispatch?.reasonLabel ? ` (${res.dispatch.reasonLabel})` : ""
+        }.`,
+      });
+      setDraft(null);
+      setExpandedId(null);
+      handleRefresh();
+    } catch (err) {
+      setSaveMessage({
+        ok: false,
+        text:
+          err instanceof Error
+            ? err.message
+            : "No nearby verified technician available to auto-assign.",
       });
     } finally {
       setSavingBooking(false);
@@ -583,12 +649,36 @@ export default function BookingsPage() {
                                 </div>
                               )}
 
-                              {draft && draft.bookingId === b.id && (
+                              {draft && draft.bookingId === b.id && (() => {
+                                const rankedWorkers = rankTechniciansForBooking(
+                                  {
+                                    category: b.category,
+                                    pincode: b.pincode,
+                                    latitude: b.latitude,
+                                    longitude: b.longitude,
+                                  },
+                                  verifiedWorkers.map((w) => ({
+                                    id: w.id,
+                                    name: w.name,
+                                    kycStatus: "VERIFIED",
+                                    isAvailable: w.isAvailable,
+                                    primaryCategory: w.primaryCategory,
+                                    categories: w.categories,
+                                    skills: w.skills,
+                                    subskills: w.subskills,
+                                    servicePincodes:
+                                      w.servicePincodes ?? (w.pincode ? [w.pincode] : []),
+                                    pincode: w.pincode,
+                                    jobs: w.jobs,
+                                    rating: w.rating,
+                                  }))
+                                );
+                                return (
                                 <form
                                   onSubmit={saveBookingManage}
                                   className="rounded-2xl bg-surface border border-line p-4 space-y-3"
                                 >
-                                  <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
                                     <p className="text-xs font-extrabold text-ink">
                                       Manage Booking &amp; Dispatch
                                     </p>
@@ -603,6 +693,11 @@ export default function BookingsPage() {
                                       </span>
                                     )}
                                   </div>
+                                  {!b.workerId && b.status === "BOOKING_CONFIRMED" && (
+                                    <div className="rounded-xl border border-amber-300/70 bg-amber-50/70 dark:bg-amber-950/20 px-3 py-2 text-[11px] font-semibold text-ink">
+                                      Awaiting admin dispatch — no verified online technician matched automatically in this service zone. Pick a ranked technician below or retry Auto-Assign Nearby.
+                                    </div>
+                                  )}
                                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                                     <div>
                                       <label className="block font-bold text-ink-secondary mb-1">
@@ -640,18 +735,11 @@ export default function BookingsPage() {
                                         className="w-full px-2.5 py-1.5 rounded-lg bg-canvas border border-line font-semibold text-ink"
                                       >
                                         <option value="">Unassigned</option>
-                                        {verifiedWorkers.map((w) => {
-                                          const roles =
-                                            w.categories && w.categories.length > 0
-                                              ? w.categories.join(", ")
-                                              : w.primaryCategory;
-                                          return (
-                                            <option key={w.id} value={w.id}>
-                                              {w.name}
-                                              {roles ? ` (${roles})` : ""}
-                                            </option>
-                                          );
-                                        })}
+                                        {rankedWorkers.map((match) => (
+                                          <option key={match.worker.id} value={match.worker.id}>
+                                            {match.worker.name} — {match.reasonLabel}
+                                          </option>
+                                        ))}
                                       </select>
                                     </div>
                                     <div>
@@ -683,7 +771,17 @@ export default function BookingsPage() {
                                       />
                                     </div>
                                   </div>
-                                  <div className="flex justify-end">
+                                  <div className="flex items-center justify-end gap-2 flex-wrap">
+                                    {(!b.workerId || b.status === "BOOKING_CONFIRMED") && (
+                                      <button
+                                        type="button"
+                                        disabled={savingBooking}
+                                        onClick={() => handleAutoAssignNearby(b)}
+                                        className="px-3.5 py-1.5 rounded-xl bg-elevated hover:bg-primary-tint border border-line text-ink text-xs font-bold cursor-pointer disabled:opacity-60"
+                                      >
+                                        Auto-Assign Nearby
+                                      </button>
+                                    )}
                                     <button
                                       type="submit"
                                       disabled={savingBooking}
@@ -693,7 +791,8 @@ export default function BookingsPage() {
                                     </button>
                                   </div>
                                 </form>
-                              )}
+                                );
+                              })()}
                             </td>
                           </tr>
                         )}
