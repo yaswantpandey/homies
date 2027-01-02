@@ -3392,4 +3392,12 @@ test("136 role isolation: blocks registered technicians from booking services (4
   assert.match(partnerHeaderSrc, /!isRegisteredTechnician/);
   assert.match(customerLayoutSrc, /TechnicianStoreRedirect/);
   assert.match(redirectSrc, /router\.replace\("\/worker"\)/);
+
+  const registerSrc = readFileSync(resolve(WEB_ROOT, "app/worker/register/page.tsx"), "utf8");
+  const workerPageSrc = readFileSync(resolve(WEB_ROOT, "app/worker/page.tsx"), "utf8");
+  assert.match(bottomNavSrc, /isKycVerified/);
+  assert.match(partnerHeaderSrc, /isKycVerified/);
+  assert.match(registerSrc, /KYC Already Verified/);
+  assert.match(registerSrc, /router\.replace\("\/worker"\)/);
+  assert.doesNotMatch(workerPageSrc, /Areas &amp; KYC/);
 });

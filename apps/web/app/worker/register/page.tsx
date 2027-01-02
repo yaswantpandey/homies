@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type AuthSessionUser, useFirebaseAuth } from "@/components/auth/AuthProvider";
 import { getSupabaseBrowserClient, googleLoginEnabled } from "@/lib/supabase";
 import { Footer } from "@/components/layout/Footer";
@@ -63,8 +64,12 @@ function formatFileSize(bytes: number): string {
 }
 
 export default function WorkerRegisterPage() {
+  const router = useRouter();
   const { firebaseUser, loading: authLoading } = useFirebaseAuth();
   const { setLoading: setStoreLoading } = useAuthStore();
+  const storeKycVerified = useAuthStore(
+    (s) => s.user?.isTechnician === true && s.user?.workerKycStatus === "VERIFIED"
+  );
   const { categories } = useLiveCatalog();
   const liveTrades = useMemo(() => mergeWorkerTrades(categories), [categories]);
 
@@ -210,6 +215,23 @@ export default function WorkerRegisterPage() {
         if (data?.worker) {
           const w = data.worker as WorkerRecord;
           setExistingWorker(w);
+          if (w.kycStatus === "VERIFIED") {
+            const authStore = useAuthStore.getState();
+            if (authStore.user && authStore.token) {
+              authStore.setUser(
+                {
+                  ...authStore.user,
+                  isTechnician: true,
+                  workerKycStatus: "VERIFIED",
+                  workerPartnerRef: w.partnerRef,
+                },
+                authStore.token,
+                authStore.loginMethod ?? "email"
+              );
+            }
+            router.replace("/worker");
+            return;
+          }
           const hasDraft = Boolean(sessionStorage.getItem(DRAFT_STORAGE_KEY));
           if (!hasDraft && !submittingAfterAuthRef.current) {
             if (w.name) setName(w.name);
@@ -259,6 +281,16 @@ export default function WorkerRegisterPage() {
     loadExistingProfile();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, firebaseUser]);
+
+  const isAlreadyVerifiedPartner =
+    Boolean(firebaseUser) &&
+    (existingWorker?.kycStatus === "VERIFIED" || storeKycVerified);
+
+  useEffect(() => {
+    if (isAlreadyVerifiedPartner) {
+      router.replace("/worker");
+    }
+  }, [isAlreadyVerifiedPartner, router]);
 
   const selectedTradeMetas = useMemo(
     () => liveTrades.filter((t) => selectedCats.includes(t.id)),
@@ -752,6 +784,40 @@ export default function WorkerRegisterPage() {
     () => selectedAreas.filter((a) => !POPULAR_AREAS.includes(a)),
     [selectedAreas]
   );
+
+  if (isAlreadyVerifiedPartner) {
+    return (
+      <div className="min-h-screen flex flex-col bg-canvas text-ink pb-20 md:pb-0">
+        <PartnerHeader hasWorker kycStatus="VERIFIED" />
+        <main className="flex-1 flex items-center justify-center px-4 py-12">
+          <div className="bg-surface border border-line rounded-2xl p-6 sm:p-8 max-w-md w-full text-center shadow-card space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-primary-tint text-primary mx-auto flex items-center justify-center">
+              <CheckCircleIcon sx={{ fontSize: 26 }} />
+            </div>
+            <h1 className="font-display text-lg font-extrabold text-ink">
+              KYC Already Verified
+            </h1>
+            <p className="text-xs text-ink-secondary">
+              Your technician KYC is already approved. Opening your Job Portal…
+            </p>
+            <Link
+              href="/worker"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold shadow-xs"
+            >
+              <span>Open Job Portal</span>
+              <ArrowForwardIcon sx={{ fontSize: 15 }} />
+            </Link>
+          </div>
+        </main>
+        <PartnerBottomNav
+          mode="portal"
+          isSignedIn={Boolean(firebaseUser)}
+          hasWorker
+          kycStatus="VERIFIED"
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-hidden pb-20 md:pb-0">
@@ -1695,6 +1761,7 @@ export default function WorkerRegisterPage() {
         mode="onboarding"
         isSignedIn={Boolean(firebaseUser)}
         hasWorker={Boolean(existingWorker)}
+        kycStatus={existingWorker?.kycStatus}
       />
     </div>
   );

@@ -15,6 +15,7 @@ interface PartnerBottomNavProps {
   mode: "portal" | "onboarding";
   isSignedIn: boolean;
   hasWorker: boolean;
+  kycStatus?: "PENDING" | "VERIFIED" | "REJECTED";
   activeTab?: "active" | "completed" | "profile";
   onSelectTab?: (tab: "active" | "completed" | "profile") => void;
   activeCount?: number;
@@ -26,15 +27,18 @@ export function PartnerBottomNav({
   mode,
   isSignedIn,
   hasWorker,
+  kycStatus,
   activeTab = "active",
   onSelectTab,
   activeCount = 0,
   completedCount = 0,
   portalHref = "/worker",
 }: PartnerBottomNavProps) {
-  // Registered technicians keep the identical 4-tab partner nav across Portal and KYC pages.
+  // Registered technicians keep the identical partner nav across Portal and KYC pages.
   const storeIsTechnician = useAuthStore((s) => s.user?.isTechnician === true);
+  const storeKycStatus = useAuthStore((s) => s.user?.workerKycStatus);
   const showDashboardTabs = isSignedIn && (hasWorker || storeIsTechnician);
+  const isKycVerified = showDashboardTabs && (kycStatus ?? storeKycStatus) === "VERIFIED";
   const isKycPage = mode === "onboarding";
 
   const itemClass = (active: boolean) =>
@@ -54,7 +58,12 @@ export function PartnerBottomNav({
       aria-label="Partner Mobile Navigation"
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-2px_12px_rgba(16,26,32,0.08)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-4 items-center max-w-lg mx-auto px-1.5 py-1">
+      <div
+        className={clsx(
+          "grid items-center max-w-lg mx-auto px-1.5 py-1",
+          showDashboardTabs && isKycVerified ? "grid-cols-3" : "grid-cols-4"
+        )}
+      >
         {showDashboardTabs ? (
           <>
             {!isKycPage && onSelectTab ? (
@@ -161,23 +170,25 @@ export function PartnerBottomNav({
               </Link>
             )}
 
-            <Link
-              href="/worker/register"
-              aria-current={isKycPage ? "page" : undefined}
-              className={itemClass(isKycPage)}
-            >
-              <span className={pillClass(isKycPage)}>
-                <BadgeOutlinedIcon sx={{ fontSize: 20 }} />
-              </span>
-              <span
-                className={clsx(
-                  "text-[10px] mt-0.5 leading-none",
-                  isKycPage ? "font-bold text-primary" : "font-medium"
-                )}
+            {!isKycVerified && (
+              <Link
+                href="/worker/register"
+                aria-current={isKycPage ? "page" : undefined}
+                className={itemClass(isKycPage)}
               >
-                KYC
-              </span>
-            </Link>
+                <span className={pillClass(isKycPage)}>
+                  <BadgeOutlinedIcon sx={{ fontSize: 20 }} />
+                </span>
+                <span
+                  className={clsx(
+                    "text-[10px] mt-0.5 leading-none",
+                    isKycPage ? "font-bold text-primary" : "font-medium"
+                  )}
+                >
+                  KYC
+                </span>
+              </Link>
+            )}
           </>
         ) : (
           <>

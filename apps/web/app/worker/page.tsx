@@ -360,7 +360,7 @@ export default function WorkerPortalPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-hidden pb-20 md:pb-0">
-      <PartnerHeader hasWorker={Boolean(worker)} />
+      <PartnerHeader hasWorker={Boolean(worker)} kycStatus={worker?.kycStatus} />
 
       <main className="flex-1 w-full">
         {/* 1. Loading Auth / Data */}
@@ -730,24 +730,12 @@ export default function WorkerPortalPage() {
                       </Link>
                     )}
 
-                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
-                      {worker.kycStatus === "VERIFIED" && (
-                        <Link
-                          href="/worker/register"
-                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 min-h-[44px] whitespace-nowrap"
-                        >
-                          <EditIcon sx={{ fontSize: 15 }} />
-                          <span>Areas &amp; KYC</span>
-                        </Link>
-                      )}
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => fetchDashboard(true)}
                         disabled={loadingData}
-                        className={clsx(
-                          "inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 cursor-pointer min-h-[44px] disabled:opacity-60 whitespace-nowrap",
-                          worker.kycStatus !== "VERIFIED" && "col-span-2 sm:col-span-1"
-                        )}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 cursor-pointer min-h-[44px] disabled:opacity-60 whitespace-nowrap"
                       >
                         <RefreshIcon
                           sx={{ fontSize: 16 }}
@@ -876,7 +864,10 @@ export default function WorkerPortalPage() {
                     {[
                       { id: "active" as const, label: `Jobs (${activeBookings.length})` },
                       { id: "completed" as const, label: `History (${completedBookings.length})` },
-                      { id: "profile" as const, label: "Profile & KYC" },
+                      {
+                        id: "profile" as const,
+                        label: worker.kycStatus === "VERIFIED" ? "Profile" : "Profile & KYC",
+                      },
                     ].map((t) => (
                       <button
                         key={t.id}
@@ -1400,15 +1391,17 @@ export default function WorkerPortalPage() {
                       </div>
                     </div>
 
-                    <div className="flex justify-end">
-                      <Link
-                        href="/worker/register"
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold min-h-[42px]"
-                      >
-                        <EditIcon sx={{ fontSize: 16 }} />
-                        Update Profile or KYC Details
-                      </Link>
-                    </div>
+                    {worker.kycStatus !== "VERIFIED" && (
+                      <div className="flex justify-end">
+                        <Link
+                          href="/worker/register"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold min-h-[42px]"
+                        >
+                          <EditIcon sx={{ fontSize: 16 }} />
+                          Update Profile or KYC Details
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1423,6 +1416,7 @@ export default function WorkerPortalPage() {
         mode="portal"
         isSignedIn={Boolean(firebaseUser)}
         hasWorker={Boolean(worker)}
+        kycStatus={worker?.kycStatus}
         activeTab={tab}
         onSelectTab={setTab}
         activeCount={activeBookings.length + availableBookings.length}

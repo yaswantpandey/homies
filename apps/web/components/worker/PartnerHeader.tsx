@@ -22,10 +22,11 @@ interface PartnerHeaderProps {
   hasWorker?: boolean;
 }
 
-export function PartnerHeader({ hasWorker }: PartnerHeaderProps = {}) {
+export function PartnerHeader({ hasWorker, kycStatus }: PartnerHeaderProps = {}) {
   const pathname = usePathname();
   const { firebaseUser, loading } = useFirebaseAuth();
   const storeIsTechnician = useAuthStore((s) => s.user?.isTechnician === true);
+  const storeKycStatus = useAuthStore((s) => s.user?.workerKycStatus);
   const { resolvedTheme, cycleTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -33,6 +34,8 @@ export function PartnerHeader({ hasWorker }: PartnerHeaderProps = {}) {
   const portalRoute = pathname?.startsWith("/partner-portal") ? "/partner-portal" : "/worker";
   const authNext = isOnboarding ? "/worker/register" : portalRoute;
   const isRegisteredTechnician = Boolean(firebaseUser) && (Boolean(hasWorker) || storeIsTechnician);
+  const effectiveKycStatus = kycStatus ?? storeKycStatus;
+  const isKycVerified = isRegisteredTechnician && effectiveKycStatus === "VERIFIED";
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -65,7 +68,7 @@ export function PartnerHeader({ hasWorker }: PartnerHeaderProps = {}) {
             />
           </Link>
 
-          {/* Compact Route Switcher (Portal <-> KYC) */}
+          {/* Compact Route Switcher (Hide KYC tab once technician KYC is VERIFIED) */}
           <nav
             aria-label="Partner portal navigation"
             className="hidden md:flex items-center gap-1 rounded-xl bg-elevated border border-line p-1 justify-self-center"
@@ -83,19 +86,21 @@ export function PartnerHeader({ hasWorker }: PartnerHeaderProps = {}) {
               <WorkOutlineIcon sx={{ fontSize: 15 }} />
               <span>Job Console</span>
             </Link>
-            <Link
-              href="/worker/register"
-              aria-current={isOnboarding ? "page" : undefined}
-              className={clsx(
-                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors",
-                isOnboarding
-                  ? "bg-surface text-primary shadow-xs"
-                  : "text-ink-secondary hover:text-ink"
-              )}
-            >
-              <BadgeOutlinedIcon sx={{ fontSize: 15 }} />
-              <span>KYC &amp; Profile</span>
-            </Link>
+            {!isKycVerified && (
+              <Link
+                href="/worker/register"
+                aria-current={isOnboarding ? "page" : undefined}
+                className={clsx(
+                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors",
+                  isOnboarding
+                    ? "bg-surface text-primary shadow-xs"
+                    : "text-ink-secondary hover:text-ink"
+                )}
+              >
+                <BadgeOutlinedIcon sx={{ fontSize: 15 }} />
+                <span>KYC &amp; Profile</span>
+              </Link>
+            )}
           </nav>
 
           {/* Right Actions */}
@@ -113,7 +118,7 @@ export function PartnerHeader({ hasWorker }: PartnerHeaderProps = {}) {
               )}
             </button>
 
-            {!isRegisteredTechnician && (
+            {!loading && !isRegisteredTechnician && (
               <Link
                 href="/"
                 aria-label="Open Customer Store"
