@@ -50,6 +50,7 @@ import type {
   NotificationPreferences,
 } from "@/lib/types";
 import { AccountServiceGrid } from "@/components/profile/AccountServiceGrid";
+import { BookingOtpPanel } from "@/components/booking/BookingOtpPanel";
 import { ServiceMap } from "@/components/booking/ServiceMap";
 import { Modal } from "@/components/ui/Modal";
 import { useTheme, type ThemePreference } from "@/components/theme/ThemeProvider";
@@ -1358,8 +1359,6 @@ export default function UserProfilePage() {
                         label: b.status.replace(/_/g, " "),
                         badgeClass: "bg-elevated text-ink-secondary border-line",
                       };
-                      const showStartOtp = b.status === "ON_THE_WAY" && Boolean(b.startOtp);
-                      const showEndOtp = b.status === "JOB_STARTED" && Boolean(b.endOtp);
 
                       return (
                         <div
@@ -1384,17 +1383,13 @@ export default function UserProfilePage() {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-3 shrink-0">
-                            {showStartOtp && (
-                              <div className="px-3 py-1.5 rounded-xl bg-primary-tint border border-primary/35 text-xs font-bold text-primary">
-                                Arrival OTP: <span className="font-mono">{b.startOtp}</span>
-                              </div>
-                            )}
-                            {showEndOtp && (
-                              <div className="px-3 py-1.5 rounded-xl bg-accent-amber-light border border-accent/45 text-xs font-bold text-ink">
-                                Completion OTP: <span className="font-mono">{b.endOtp}</span>
-                              </div>
-                            )}
+                          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                            <BookingOtpPanel
+                              compact
+                              status={b.status}
+                              startOtp={b.startOtp}
+                              endOtp={b.endOtp}
+                            />
                             {typeof b.totalAmount === "number" && (
                               <span className="text-sm font-extrabold text-ink">
                                 ₹{b.totalAmount.toLocaleString("en-IN")}

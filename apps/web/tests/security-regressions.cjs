@@ -3089,3 +3089,22 @@ test("132 catalog visuals: category images exist on disk and resolve cleanly for
   assert.match(servicesPageSrc, /CategoryThumbnail/);
   assert.doesNotMatch(servicesPageSrc, />\s*\{cat\.label\[0\]\}\s*</);
 });
+
+test("133 in-app otp: BookingOtpPanel exposes Start/End OTP stages across orders, profile, and worker UI", () => {
+  const otpPanelSrc = readFileSync(resolve(WEB_ROOT, "components/booking/BookingOtpPanel.tsx"), "utf8");
+  const ordersSrc = readFileSync(resolve(WEB_ROOT, "app/(customer)/orders/page.tsx"), "utf8");
+  const profileSrc = readFileSync(resolve(WEB_ROOT, "app/(customer)/profile/page.tsx"), "utf8");
+  const workerSrc = readFileSync(resolve(WEB_ROOT, "app/worker/page.tsx"), "utf8");
+
+  assert.match(otpPanelSrc, /Booking Start OTP/);
+  assert.match(otpPanelSrc, /Job End OTP/);
+  assert.match(otpPanelSrc, /JOB_STARTED/);
+  assert.match(otpPanelSrc, /JOB_COMPLETED/);
+  assert.match(otpPanelSrc, /resolveOtpStates/);
+
+  assert.match(ordersSrc, /BookingOtpPanel/);
+  assert.match(ordersSrc, /Refresh Status/);
+  assert.match(profileSrc, /BookingOtpPanel/);
+  assert.match(workerSrc, /Start OTP/);
+  assert.match(workerSrc, /End OTP/);
+});

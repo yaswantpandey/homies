@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import { StatusStepper } from "@/components/booking/StatusStepper";
+import { BookingOtpPanel } from "@/components/booking/BookingOtpPanel";
 import { type AuthSessionUser, useFirebaseAuth } from "@/components/auth/AuthProvider";
 import { isServerAuthReady, resetServerAuthCache } from "@/lib/server-health";
 import { fetchWithRetry } from "@/lib/resilient-fetch";
@@ -82,6 +83,7 @@ function Orders({ user }: { user: AuthSessionUser }) {
   const [sosBooking, setSosBooking] = useState<Order | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [isNewOrder, setIsNewOrder] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [reviewedByBooking, setReviewedByBooking] = useState<Record<string, ServiceReview>>({});
 
   React.useEffect(() => {
@@ -94,6 +96,7 @@ function Orders({ user }: { user: AuthSessionUser }) {
     const controller = new AbortController();
     setError(false);
     setSetupPending(false);
+    setRefreshing(reloadTick > 0);
 
     async function load() {
       const ready = await isServerAuthReady(controller.signal);
@@ -132,11 +135,29 @@ function Orders({ user }: { user: AuthSessionUser }) {
       if (!controller.signal.aborted) setOrders(bookings);
     }
 
-    load().catch(() => {
-      if (!controller.signal.aborted) setError(true);
-    });
+    load()
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRefreshing(false);
+      });
     return () => controller.abort();
   }, [user, reloadTick]);
+
+  // Keep Start/End OTP stage synced automatically while active bookings are in progress.
+  const hasActiveOrder = Boolean(
+    orders?.some((o) => o.status !== "JOB_COMPLETED" && o.status !== "PAYMENT_SETTLED")
+  );
+  React.useEffect(() => {
+    if (!hasActiveOrder) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        setReloadTick((n) => n + 1);
+      }
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveOrder]);
 
   const handleCopyBookingId = async (bookingId: string) => {
     try {
@@ -269,12 +290,23 @@ function Orders({ user }: { user: AuthSessionUser }) {
               {orders.length} total · {activeCount} active · {completedCount} completed
             </p>
           </div>
-          <Link
-            href="/services"
-            className="self-start sm:self-auto px-4 py-2.5 bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
-          >
-            + Book New Service
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setReloadTick((n) => n + 1)}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-surface border border-line hover:border-primary text-ink text-xs font-bold rounded-xl transition-colors disabled:opacity-60"
+            >
+              <RefreshIcon className={refreshing ? "animate-spin" : ""} style={{ fontSize: 15 }} />
+              {refreshing ? "Refreshing..." : "Refresh Status"}
+            </button>
+            <Link
+              href="/services"
+              className="px-4 py-2.5 bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+            >
+              + Book New Service
+            </Link>
+          </div>
         </div>
       </div>
 
@@ -488,18 +520,11 @@ function OrderDetails({
             />
           </div>
 
-          {currentStatus === "ON_THE_WAY" && booking.startOtp && (
-            <p className="rounded-xl bg-fk-blue-light border border-fk-blue/30 text-text-primary text-xs sm:text-sm p-3.5 font-medium">
-              Share the start code only when your technician arrives:{" "}
-              <strong className="text-fk-blue font-black">{booking.startOtp}</strong>
-            </p>
-          )}
-          {currentStatus === "JOB_STARTED" && booking.endOtp && (
-            <p className="rounded-xl bg-fk-green-light border border-fk-green/30 text-text-primary text-xs sm:text-sm p-3.5 font-medium">
-              Share the completion code only after the work is done:{" "}
-              <strong className="text-fk-green font-black">{booking.endOtp}</strong>
-            </p>
-          )}
+          <BookingOtpPanel
+            status={currentStatus}
+            startOtp={booking.startOtp}
+            endOtp={booking.endOtp}
+          />
 
           <button
             type="button"

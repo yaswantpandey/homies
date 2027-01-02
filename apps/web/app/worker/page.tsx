@@ -1133,8 +1133,8 @@ export default function WorkerPortalPage() {
                                   <div className="w-full sm:w-auto space-y-1">
                                     <p className="text-[11px] font-semibold text-ink-secondary">
                                       {b.status === "ON_THE_WAY"
-                                        ? "Ask customer for 4-digit Start OTP"
-                                        : "Ask customer for 4-digit End OTP"}
+                                        ? "Ask customer for 4-digit Start OTP (shown on My Bookings)"
+                                        : "Ask customer for 4-digit End OTP (shown after work finishes)"}
                                     </p>
                                     <div className="flex items-center gap-2">
                                       <input
@@ -1154,6 +1154,17 @@ export default function WorkerPortalPage() {
                                             [b.id]: e.target.value.replace(/\D/g, ""),
                                           }))
                                         }
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" && !isBusy) {
+                                            e.preventDefault();
+                                            handleJobTransition(
+                                              b.id,
+                                              b.status === "ON_THE_WAY"
+                                                ? "JOB_STARTED"
+                                                : "JOB_COMPLETED"
+                                            );
+                                          }
+                                        }}
                                         placeholder="••••"
                                         className="w-28 h-11 px-3 text-center font-mono text-base tracking-[0.2em] font-bold bg-canvas text-ink border border-line rounded-xl focus:outline-none focus:border-primary"
                                       />
