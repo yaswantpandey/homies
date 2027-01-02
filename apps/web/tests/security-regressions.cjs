@@ -3276,3 +3276,19 @@ test("134 auto-dispatch: matches nearby area + job subskill, queues admin fallba
   assert.equal(statsAfter.status, 200);
   assert.equal(statsAfter.body.stats.unassignedBookings, 0);
 });
+
+test("135 worker mobile app ui: PartnerBottomNav, symmetric KPIs, segmented tabs, and full role labels render cleanly", () => {
+  const workerPageSrc = readFileSync(resolve(WEB_ROOT, "app/worker/page.tsx"), "utf8");
+  const registerPageSrc = readFileSync(resolve(WEB_ROOT, "app/worker/register/page.tsx"), "utf8");
+  const headerSrc = readFileSync(resolve(WEB_ROOT, "components/worker/PartnerHeader.tsx"), "utf8");
+  const bottomNavSrc = readFileSync(resolve(WEB_ROOT, "components/worker/PartnerBottomNav.tsx"), "utf8");
+
+  assert.match(workerPageSrc, /PartnerBottomNav/);
+  assert.match(workerPageSrc, /role="switch"/);
+  assert.match(workerPageSrc, /role="tablist"/);
+  assert.match(workerPageSrc, /grid-cols-3/);
+  assert.match(registerPageSrc, /PartnerBottomNav/);
+  assert.match(registerPageSrc, /leading-snug break-words/);
+  assert.match(headerSrc, /md:grid-cols-\[1fr_auto_1fr\]/);
+  assert.match(bottomNavSrc, /Partner Mobile Navigation/);
+});

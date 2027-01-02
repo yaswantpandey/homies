@@ -6,6 +6,7 @@ import { type AuthSessionUser, useFirebaseAuth } from "@/components/auth/AuthPro
 import { getSupabaseBrowserClient, googleLoginEnabled } from "@/lib/supabase";
 import { Footer } from "@/components/layout/Footer";
 import { PartnerHeader } from "@/components/worker/PartnerHeader";
+import { PartnerBottomNav } from "@/components/worker/PartnerBottomNav";
 import { TradeIcon } from "@/components/worker/TradeIcon";
 import {
   formatWorkerCategories,
@@ -739,7 +740,7 @@ export default function WorkerRegisterPage() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-hidden">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-hidden pb-20 md:pb-0">
       <PartnerHeader
         partnerRef={existingWorker?.partnerRef}
         kycStatus={existingWorker?.kycStatus}
@@ -1039,7 +1040,7 @@ export default function WorkerRegisterPage() {
                                     <TradeIcon category={trade.id} size={17} />
                                   </span>
                                   <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold text-ink truncate">
+                                    <p className="text-xs font-bold text-ink leading-snug break-words">
                                       {trade.label}
                                     </p>
                                   </div>
@@ -1679,8 +1680,13 @@ export default function WorkerRegisterPage() {
         </section>
       </main>
 
-      {/* Desktop website footer; hidden on mobile app views */}
+      {/* Desktop website footer; mobile bottom app nav on phones */}
       <Footer className="hidden md:block" />
+      <PartnerBottomNav
+        mode="onboarding"
+        isSignedIn={Boolean(firebaseUser)}
+        hasWorker={Boolean(existingWorker)}
+      />
     </div>
   );
 }

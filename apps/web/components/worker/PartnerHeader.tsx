@@ -9,7 +9,6 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import LoginIcon from "@mui/icons-material/Login";
 import LogoutIcon from "@mui/icons-material/Logout";
-import VerifiedUserIcon from "@mui/icons-material/VerifiedUser";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
@@ -21,7 +20,7 @@ interface PartnerHeaderProps {
   kycStatus?: "PENDING" | "VERIFIED" | "REJECTED";
 }
 
-export function PartnerHeader({ partnerRef, kycStatus }: PartnerHeaderProps) {
+export function PartnerHeader(_props: PartnerHeaderProps = {}) {
   const pathname = usePathname();
   const { firebaseUser, loading } = useFirebaseAuth();
   const { resolvedTheme, cycleTheme } = useTheme();
@@ -45,9 +44,9 @@ export function PartnerHeader({ partnerRef, kycStatus }: PartnerHeaderProps) {
   return (
     <header className="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-line text-ink shadow-navbar">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
-        <div className="h-14 sm:h-16 flex items-center justify-between gap-2">
+        <div className="h-14 sm:h-16 flex items-center justify-between md:grid md:grid-cols-[1fr_auto_1fr] gap-2">
           {/* Brand */}
-          <Link href={isOnboarding ? "/" : portalRoute} className="flex items-center shrink-0 min-w-0">
+          <Link href={isOnboarding ? "/" : portalRoute} className="flex items-center shrink-0 min-w-0 justify-self-start">
             <HomiesLogo
               size="sm"
               darkText
@@ -61,7 +60,7 @@ export function PartnerHeader({ partnerRef, kycStatus }: PartnerHeaderProps) {
           {/* Compact Route Switcher (Portal <-> KYC) */}
           <nav
             aria-label="Partner portal navigation"
-            className="hidden md:flex items-center gap-1 rounded-xl bg-elevated border border-line p-1"
+            className="hidden md:flex items-center gap-1 rounded-xl bg-elevated border border-line p-1 justify-self-center"
           >
             <Link
               href={portalRoute}
@@ -92,40 +91,7 @@ export function PartnerHeader({ partnerRef, kycStatus }: PartnerHeaderProps) {
           </nav>
 
           {/* Right Actions */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {partnerRef && (
-              <span
-                className={clsx(
-                  "hidden xl:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border",
-                  kycStatus === "VERIFIED"
-                    ? "bg-primary-tint text-primary border-primary/25"
-                    : kycStatus === "REJECTED"
-                    ? "bg-accent-red-light text-accent-red border-accent-red/25"
-                    : "bg-accent-amber-light text-status-warning border-[#F4B544]/40"
-                )}
-              >
-                <VerifiedUserIcon sx={{ fontSize: 13 }} />
-                {partnerRef}
-              </span>
-            )}
-
-            <Link
-              href={isOnboarding ? portalRoute : "/worker/register"}
-              className="md:hidden inline-flex items-center gap-1 text-[11px] font-bold text-primary bg-primary-tint/90 border border-primary/30 px-2.5 py-1.5 rounded-xl min-h-[36px] shrink-0 whitespace-nowrap"
-            >
-              {isOnboarding ? (
-                <>
-                  <WorkOutlineIcon sx={{ fontSize: 14 }} />
-                  <span>Jobs</span>
-                </>
-              ) : (
-                <>
-                  <BadgeOutlinedIcon sx={{ fontSize: 14 }} />
-                  <span>KYC</span>
-                </>
-              )}
-            </Link>
-
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 justify-self-end">
             <button
               type="button"
               onClick={cycleTheme}
@@ -149,7 +115,7 @@ export function PartnerHeader({ partnerRef, kycStatus }: PartnerHeaderProps) {
             </Link>
 
             {loading ? (
-              <div className="w-20 h-9 rounded-xl bg-elevated animate-pulse shrink-0" />
+              <div className="w-9 sm:w-20 h-9 rounded-xl bg-elevated animate-pulse shrink-0" />
             ) : firebaseUser ? (
               <button
                 type="button"

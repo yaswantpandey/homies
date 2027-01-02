@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Footer } from "@/components/layout/Footer";
 import { PartnerHeader } from "@/components/worker/PartnerHeader";
+import { PartnerBottomNav } from "@/components/worker/PartnerBottomNav";
 import { TradeIcon } from "@/components/worker/TradeIcon";
 import {
   PARTNER_BOOKING_STATUS_META,
@@ -97,17 +98,19 @@ function PartnerTradesStrip({
           )}
         </div>
 
-        <div className="flex lg:grid lg:grid-cols-7 gap-2.5 overflow-x-auto no-scrollbar pb-1">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5">
           {trades.map((trade) => (
             <Link
               key={trade.id}
               href={`/worker/register?trade=${encodeURIComponent(trade.id)}`}
-              className="flex-shrink-0 w-[132px] lg:w-auto p-3.5 rounded-xl border border-line bg-elevated/50 hover:border-primary/40 hover:bg-primary-tint/40 transition-colors flex flex-col items-start gap-2"
+              className="p-3 rounded-xl border border-line bg-elevated/50 hover:border-primary/40 hover:bg-primary-tint/40 transition-colors flex items-center sm:flex-col sm:items-start gap-2.5 sm:gap-2 min-w-0"
             >
-              <span className="w-9 h-9 rounded-xl bg-primary-tint text-primary flex items-center justify-center">
+              <span className="w-9 h-9 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0">
                 <TradeIcon category={trade.id} size={18} />
               </span>
-              <span className="text-xs font-bold text-ink truncate w-full">{trade.label}</span>
+              <span className="text-xs font-bold text-ink leading-snug break-words min-w-0">
+                {trade.label}
+              </span>
             </Link>
           ))}
         </div>
@@ -348,11 +351,8 @@ export default function WorkerPortalPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-canvas text-ink">
-      <PartnerHeader
-        partnerRef={worker?.partnerRef}
-        kycStatus={worker?.kycStatus}
-      />
+    <div className="min-h-screen flex flex-col bg-canvas text-ink overflow-x-hidden pb-20 md:pb-0">
+      <PartnerHeader />
 
       <main className="flex-1 w-full">
         {/* 1. Loading Auth / Data */}
@@ -371,34 +371,34 @@ export default function WorkerPortalPage() {
         ) : !firebaseUser ? (
           /* 2. Unauthenticated Full-Screen Partner Portal */
           <div className="w-full">
-            {/* Full-Bleed Teal & Warm Ivory Hero Section */}
+            {/* Full-Bleed Teal & Warm Ivory Mobile-App Hero Section */}
             <section className="w-full bg-gradient-to-br from-[#F0F5F3] via-[#E6F0EC] to-[#DCEAE5] dark:from-[#16232B] dark:via-[#14292F] dark:to-[#134E4A] border-b border-line">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-7 sm:py-9">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/85 border border-line text-primary text-[11px] font-bold uppercase tracking-wider mb-2.5">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-9">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface/90 border border-line text-primary text-[11px] font-bold uppercase tracking-wider mb-2.5">
                   <VerifiedUserIcon sx={{ fontSize: 14 }} />
-                  Partner Portal
+                  Partner App
                 </span>
                 <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-ink tracking-tight max-w-xl leading-tight">
                   Manage Bookings &amp; OTP Check-Ins
                 </h1>
-                <p className="text-sm text-ink-secondary mt-2 max-w-lg">
+                <p className="text-xs sm:text-sm text-ink-secondary mt-2 max-w-lg leading-relaxed">
                   Sign in to go online, receive nearby Prayagraj jobs, and verify visits with OTP.
                 </p>
 
-                <div className="mt-5 flex flex-col sm:flex-row gap-3">
+                <div className="mt-5 grid grid-cols-2 sm:flex sm:flex-row gap-2.5 sm:gap-3">
                   <Link
                     href={signInHref}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm shadow-xs min-h-[44px] transition-colors"
+                    className="inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3 rounded-xl bg-primary-cta hover:bg-primary-deep text-white font-semibold text-xs sm:text-sm shadow-xs min-h-[44px] transition-colors"
                   >
                     <LoginIcon sx={{ fontSize: 18 }} />
-                    Sign In
+                    <span>Sign In</span>
                   </Link>
                   <Link
                     href="/worker/register"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-surface hover:bg-elevated text-ink border border-line font-semibold text-sm min-h-[44px] transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-5 py-3 rounded-xl bg-surface hover:bg-elevated text-ink border border-line font-semibold text-xs sm:text-sm min-h-[44px] transition-colors"
                   >
-                    <AppRegistrationIcon sx={{ fontSize: 18 }} className="text-primary" />
-                    Register as Technician
+                    <AppRegistrationIcon sx={{ fontSize: 18 }} className="text-primary shrink-0" />
+                    <span>Apply KYC</span>
                   </Link>
                 </div>
               </div>
@@ -622,109 +622,132 @@ export default function WorkerPortalPage() {
         ) : (
           /* 5. Registered HomiesPartner Full-Screen Console */
           <div className="w-full">
-            {/* Band 1: Full-Bleed Identity + Duty Toggle Header */}
+            {/* Band 1: Mobile-App Partner Identity & Duty Control Header */}
             <section className="w-full bg-surface border-b border-line">
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0 border border-primary/20">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-3.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-primary-tint text-primary flex items-center justify-center shrink-0 border border-primary/20">
                       <TradeIcon category={worker.primaryCategory} size={24} />
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         <h1 className="font-display text-base sm:text-xl font-extrabold text-ink truncate">
                           {worker.name}
                         </h1>
-                        <span className="text-[11px] font-mono font-bold bg-elevated border border-line px-2 py-0.5 rounded text-ink">
+                        <span className="text-[11px] font-mono font-bold bg-elevated border border-line px-2 py-0.5 rounded-md text-ink shrink-0">
                           {worker.partnerRef}
                         </span>
                         <span
                           className={clsx(
-                            "text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase",
+                            "text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase shrink-0",
                             worker.kycStatus === "VERIFIED"
-                              ? "bg-primary-tint text-primary"
+                              ? "bg-primary-tint text-primary border border-primary/20"
                               : worker.kycStatus === "REJECTED"
-                              ? "bg-accent-red-light text-accent-red"
+                              ? "bg-accent-red-light text-accent-red border border-accent-red/25"
                               : "bg-accent-amber-light text-status-warning border border-[#F4B544]/40"
                           )}
                         >
                           KYC {worker.kycStatus}
                         </span>
                       </div>
-                      <p className="text-xs text-ink-secondary mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                        <span className="font-semibold text-primary">
-                          {formatWorkerCategories(worker, liveTrades)} Specialist
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+                        <span className="inline-flex items-center gap-1 font-semibold text-primary">
+                          <WorkOutlineIcon sx={{ fontSize: 13 }} className="shrink-0" />
+                          <span>{formatWorkerCategories(worker, liveTrades)}</span>
                         </span>
-                        <span>·</span>
-                        <span>{worker.phone}</span>
-                        <span>·</span>
-                        <span>{worker.city}</span>
-                      </p>
+                        <span className="inline-flex items-center gap-1">
+                          <CallIcon sx={{ fontSize: 13 }} className="text-ink-secondary shrink-0" />
+                          <span>{worker.phone}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <LocationOnIcon sx={{ fontSize: 13 }} className="text-primary shrink-0" />
+                          <span>{worker.city}</span>
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Duty Switch, Profile Link & Refresh */}
-                  <div className="flex flex-wrap items-center gap-2">
+                  {/* Single-Row Aligned Action Controls (Never Wraps Orphans) */}
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 shrink-0">
                     {worker.kycStatus === "VERIFIED" ? (
                       <button
                         type="button"
+                        role="switch"
+                        aria-checked={worker.isAvailable}
                         onClick={handleToggleAvailability}
                         disabled={togglingAvail}
-                        aria-pressed={worker.isAvailable}
                         className={clsx(
-                          "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs min-h-[44px] disabled:opacity-60",
+                          "w-full sm:w-auto inline-flex items-center justify-between sm:justify-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs min-h-[44px] disabled:opacity-60 whitespace-nowrap",
                           worker.isAvailable
                             ? "bg-primary-cta hover:bg-primary-deep text-white"
                             : "bg-elevated hover:border-primary/40 border border-line text-ink"
                         )}
                       >
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className={clsx(
+                              "w-2.5 h-2.5 rounded-full shrink-0",
+                              worker.isAvailable
+                                ? "bg-emerald-300 animate-pulse"
+                                : "bg-ink-secondary/50"
+                            )}
+                          />
+                          <span>
+                            {togglingAvail
+                              ? "Updating..."
+                              : worker.isAvailable
+                              ? "Online · Accepting Jobs"
+                              : "Offline · Duty Paused"}
+                          </span>
+                        </span>
                         <span
+                          aria-hidden="true"
                           className={clsx(
-                            "w-2.5 h-2.5 rounded-full shrink-0",
-                            worker.isAvailable ? "bg-emerald-300 animate-pulse" : "bg-ink-secondary/50"
+                            "w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0",
+                            worker.isAvailable ? "bg-white/25 justify-end" : "bg-line justify-start"
                           )}
-                        />
-                        <PowerSettingsNewIcon sx={{ fontSize: 16 }} />
-                        <span>
-                          {togglingAvail
-                            ? "Updating..."
-                            : worker.isAvailable
-                            ? "Online · Accepting Jobs"
-                            : "Offline · Duty Paused"}
+                        >
+                          <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
                         </span>
                       </button>
                     ) : (
                       <Link
                         href="/worker/register"
-                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold min-h-[44px] transition-colors"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold min-h-[44px] transition-colors whitespace-nowrap"
                       >
                         <EditIcon sx={{ fontSize: 15 }} />
-                        Edit Application
+                        <span>Edit Application</span>
                       </Link>
                     )}
 
-                    {worker.kycStatus === "VERIFIED" && (
-                      <Link
-                        href="/worker/register"
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 min-h-[44px]"
+                    <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+                      {worker.kycStatus === "VERIFIED" && (
+                        <Link
+                          href="/worker/register"
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 min-h-[44px] whitespace-nowrap"
+                        >
+                          <EditIcon sx={{ fontSize: 15 }} />
+                          <span>Areas &amp; KYC</span>
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => fetchDashboard(true)}
+                        disabled={loadingData}
+                        className={clsx(
+                          "inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 cursor-pointer min-h-[44px] disabled:opacity-60 whitespace-nowrap",
+                          worker.kycStatus !== "VERIFIED" && "col-span-2 sm:col-span-1"
+                        )}
                       >
-                        <EditIcon sx={{ fontSize: 15 }} />
-                        <span>Areas &amp; KYC</span>
-                      </Link>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => fetchDashboard(true)}
-                      disabled={loadingData}
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-line bg-elevated text-xs font-bold text-ink hover:border-primary/40 cursor-pointer min-h-[44px] disabled:opacity-60"
-                    >
-                      <RefreshIcon
-                        sx={{ fontSize: 16 }}
-                        className={loadingData ? "animate-spin" : ""}
-                      />
-                      <span>Refresh</span>
-                    </button>
+                        <RefreshIcon
+                          sx={{ fontSize: 16 }}
+                          className={loadingData ? "animate-spin" : ""}
+                        />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -785,33 +808,36 @@ export default function WorkerPortalPage() {
               </div>
             </section>
 
-            {/* Band 2: Full-Bleed Hairline KPI Metrics Grid */}
+            {/* Band 2: Compact 3-Column App KPI Metrics Grid (No Mobile Vertical Stacking) */}
             <section className="w-full bg-surface border-b border-line">
-              <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line">
+              <div className="max-w-7xl mx-auto grid grid-cols-3 divide-x divide-line">
                 {[
                   {
-                    label: "Active Assigned Jobs",
+                    label: "Active Jobs",
                     value: String(stats.activeJobs),
-                    icon: <WorkOutlineIcon sx={{ fontSize: 20 }} className="text-primary" />,
+                    icon: <WorkOutlineIcon sx={{ fontSize: 18 }} className="text-primary" />,
                     bg: "bg-primary-tint",
                   },
                   {
-                    label: "Completed Jobs",
+                    label: "Completed",
                     value: String(Math.max(worker.jobs, stats.completedJobs)),
-                    icon: <CheckCircleIcon sx={{ fontSize: 20 }} className="text-status-success" />,
+                    icon: <CheckCircleIcon sx={{ fontSize: 18 }} className="text-status-success" />,
                     bg: "bg-primary-tint",
                   },
                   {
-                    label: "Prayagraj Zones",
+                    label: "Zones",
                     value: `${worker.areas.length} Areas`,
-                    icon: <LocationOnIcon sx={{ fontSize: 20 }} className="text-primary" />,
+                    icon: <LocationOnIcon sx={{ fontSize: 18 }} className="text-primary" />,
                     bg: "bg-primary-tint",
                   },
                 ].map((stat) => (
-                  <div key={stat.label} className="px-4 sm:px-6 py-4 flex items-center gap-3">
+                  <div
+                    key={stat.label}
+                    className="px-2.5 sm:px-6 py-3 sm:py-3.5 flex flex-col sm:flex-row items-center sm:items-center gap-1.5 sm:gap-3 text-center sm:text-left"
+                  >
                     <div
                       className={clsx(
-                        "w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0",
+                        "w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0",
                         stat.bg
                       )}
                     >
@@ -821,7 +847,7 @@ export default function WorkerPortalPage() {
                       <p className="text-[11px] font-semibold text-ink-secondary truncate">
                         {stat.label}
                       </p>
-                      <p className="text-base sm:text-lg font-extrabold text-ink mt-0.5">
+                      <p className="text-sm sm:text-lg font-extrabold text-ink leading-tight mt-0.5">
                         {stat.value}
                       </p>
                     </div>
@@ -830,32 +856,37 @@ export default function WorkerPortalPage() {
               </div>
             </section>
 
-            {/* Band 3: Full-Bleed Jobs & Profile Section */}
+            {/* Band 3: Zero-Clip Segmented Control + Full-Screen Mobile Jobs Section */}
             <section className="w-full bg-surface border-t border-b border-line mt-2">
-              <div className="border-b border-line bg-elevated/60">
-                <div className="max-w-7xl mx-auto px-2 sm:px-6 flex overflow-x-auto no-scrollbar">
-                  {[
-                    { id: "active" as const, label: `Active Jobs (${activeBookings.length})` },
-                    {
-                      id: "completed" as const,
-                      label: `Completed History (${completedBookings.length})`,
-                    },
-                    { id: "profile" as const, label: "Profile & KYC Details" },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setTab(t.id)}
-                      className={clsx(
-                        "px-4 py-3.5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap transition-colors cursor-pointer",
-                        tab === t.id
-                          ? "border-primary text-primary bg-surface"
-                          : "border-transparent text-ink-secondary hover:text-ink"
-                      )}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
+              <div className="border-b border-line bg-surface px-4 sm:px-6 py-2.5">
+                <div className="max-w-7xl mx-auto">
+                  <div
+                    role="tablist"
+                    aria-label="Partner job sections"
+                    className="grid grid-cols-3 sm:inline-flex rounded-xl bg-elevated border border-line p-1 gap-1 w-full sm:w-auto"
+                  >
+                    {[
+                      { id: "active" as const, label: `Jobs (${activeBookings.length})` },
+                      { id: "completed" as const, label: `History (${completedBookings.length})` },
+                      { id: "profile" as const, label: "Profile & KYC" },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === t.id}
+                        onClick={() => setTab(t.id)}
+                        className={clsx(
+                          "px-2.5 sm:px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer text-center whitespace-nowrap",
+                          tab === t.id
+                            ? "bg-primary-cta text-white shadow-xs"
+                            : "text-ink-secondary hover:text-ink"
+                        )}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -957,9 +988,9 @@ export default function WorkerPortalPage() {
                         const rowError = bookingErrors[b.id];
 
                         return (
-                          <div key={b.id} className="px-4 sm:px-6 py-5 bg-surface">
-                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3 border-b border-line">
-                              <div className="flex items-start gap-3">
+                          <div key={b.id} className="px-4 sm:px-6 py-4 sm:py-5 bg-surface space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-3 min-w-0 flex-1">
                                 <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0">
                                   <TradeIcon
                                     category={
@@ -970,14 +1001,14 @@ export default function WorkerPortalPage() {
                                     size={20}
                                   />
                                 </div>
-                                <div>
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-sm sm:text-base font-bold text-ink">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                    <h3 className="text-sm sm:text-base font-bold text-ink leading-snug">
                                       {b.service?.name || b.serviceName || "Home Service Booking"}
                                     </h3>
                                     <span
                                       className={clsx(
-                                        "text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full",
+                                        "text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0",
                                         meta.bg,
                                         meta.text
                                       )}
@@ -985,44 +1016,40 @@ export default function WorkerPortalPage() {
                                       {meta.label}
                                     </span>
                                   </div>
-                                  <p className="text-xs text-ink-secondary mt-0.5 flex flex-wrap items-center gap-x-2">
-                                    <span className="font-mono">Booking #{b.id.slice(0, 10)}</span>
+                                  <p className="text-xs text-ink-secondary mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                    <span className="font-mono">#{b.id.slice(0, 10)}</span>
                                     {b.customerName && (
-                                      <>
-                                        <span>·</span>
-                                        <span className="font-semibold text-ink">{b.customerName}</span>
-                                      </>
+                                      <span className="font-semibold text-ink">
+                                        {b.customerName}
+                                      </span>
                                     )}
                                     {b.service?.duration ? (
-                                      <>
-                                        <span>·</span>
-                                        <span>{b.service.duration} mins</span>
-                                      </>
+                                      <span>{b.service.duration} mins</span>
                                     ) : null}
                                   </p>
                                 </div>
                               </div>
 
-                              <div className="text-left sm:text-right">
-                                <p className="text-base font-extrabold text-primary">
+                              <div className="text-right shrink-0">
+                                <p className="text-base sm:text-lg font-extrabold text-primary leading-none">
                                   ₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}
                                 </p>
-                                <p className="text-[10px] font-bold uppercase text-status-warning mt-0.5">
+                                <p className="text-[10px] font-bold uppercase text-status-warning mt-1">
                                   {b.paymentMethod && b.paymentMethod !== "CASH"
                                     ? `Paid (${b.paymentMethod})`
-                                    : "Collect Cash After OTP"}
+                                    : "Cash After OTP"}
                                 </p>
                                 {b.scheduledAt && (
-                                  <p className="text-[11px] text-ink-secondary flex items-center sm:justify-end gap-1 mt-0.5">
-                                    <ScheduleIcon sx={{ fontSize: 13 }} />
-                                    {formatScheduleLabel(b.scheduledAt)}
+                                  <p className="text-[11px] text-ink-secondary inline-flex items-center justify-end gap-1 mt-0.5">
+                                    <ScheduleIcon sx={{ fontSize: 12 }} />
+                                    <span>{formatScheduleLabel(b.scheduledAt)}</span>
                                   </p>
                                 )}
                               </div>
                             </div>
 
-                            {/* 3-Step Job Progress Bar */}
-                            <div className="py-2.5 border-b border-line flex items-center gap-1.5 text-[11px] font-bold overflow-x-auto no-scrollbar">
+                            {/* Balanced 3-Column Job Stepper */}
+                            <div className="grid grid-cols-3 gap-1.5 py-2.5 border-y border-line text-[11px] font-bold">
                               {[
                                 {
                                   key: "trip",
@@ -1042,28 +1069,26 @@ export default function WorkerPortalPage() {
                                   done: b.status === "JOB_COMPLETED",
                                   current: b.status === "JOB_STARTED",
                                 },
-                              ].map((st, idx) => (
-                                <React.Fragment key={st.key}>
-                                  <span
-                                    className={clsx(
-                                      "inline-flex items-center gap-1 px-2.5 py-1 rounded-full whitespace-nowrap",
-                                      st.done
-                                        ? "bg-primary-tint text-status-success"
-                                        : st.current
-                                        ? "bg-primary-cta text-white"
-                                        : "bg-elevated text-ink-secondary"
-                                    )}
-                                  >
-                                    {st.done ? "✓ " : ""}
-                                    {st.label}
-                                  </span>
-                                  {idx < 2 && <span className="text-ink-secondary/40">→</span>}
-                                </React.Fragment>
+                              ].map((st) => (
+                                <span
+                                  key={st.key}
+                                  className={clsx(
+                                    "inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg text-center leading-tight",
+                                    st.done
+                                      ? "bg-primary-tint text-status-success"
+                                      : st.current
+                                      ? "bg-primary-cta text-white"
+                                      : "bg-elevated text-ink-secondary"
+                                  )}
+                                >
+                                  {st.done ? "✓ " : ""}
+                                  {st.label}
+                                </span>
                               ))}
                             </div>
 
                             {b.adminNote && (
-                              <div className="mt-3 p-3 rounded-xl bg-accent-amber-light border border-[#F4B544]/35 flex items-start gap-2 text-xs text-ink">
+                              <div className="p-3 rounded-xl bg-accent-amber-light border border-[#F4B544]/35 flex items-start gap-2 text-xs text-ink">
                                 <InfoOutlinedIcon
                                   sx={{ fontSize: 16 }}
                                   className="text-status-warning shrink-0 mt-0.5"
@@ -1075,9 +1100,9 @@ export default function WorkerPortalPage() {
                               </div>
                             )}
 
-                            {/* Customer Location & Actions */}
-                            <div className="pt-3 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                              <div className="lg:col-span-7 space-y-2 text-xs">
+                            {/* Flush-Aligned Address & Right-Aligned Action Controls */}
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-end">
+                              <div className="lg:col-span-7 space-y-2.5 text-xs">
                                 <p className="font-semibold text-ink flex items-start gap-1.5">
                                   <LocationOnIcon sx={{ fontSize: 16 }} className="text-primary shrink-0 mt-0.5" />
                                   <span>
@@ -1091,38 +1116,38 @@ export default function WorkerPortalPage() {
                                       .join(", ") || "Prayagraj Customer Address"}
                                   </span>
                                 </p>
-                                <div className="flex flex-wrap items-center gap-2 pl-5">
+                                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                                   {pin && (
                                     <a
                                       href={osmLink(pin)}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-tint/80 border border-primary/25 text-primary font-bold hover:bg-primary-tint min-h-[36px]"
+                                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-primary-tint/80 border border-primary/25 text-primary font-bold hover:bg-primary-tint min-h-[40px]"
                                     >
                                       <NavigationIcon sx={{ fontSize: 14 }} />
-                                      Open Map Pin
+                                      <span>Open Map Pin</span>
                                     </a>
                                   )}
                                   {b.customerPhone && (
                                     <a
                                       href={`tel:${b.customerPhone}`}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-elevated border border-line text-status-success font-bold hover:border-status-success/40 min-h-[36px]"
+                                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-elevated border border-line text-status-success font-bold hover:border-status-success/40 min-h-[40px]"
                                     >
                                       <CallIcon sx={{ fontSize: 14 }} />
-                                      Call Customer
+                                      <span>Call Customer</span>
                                     </a>
                                   )}
                                 </div>
                               </div>
 
                               {/* Status Action Controls */}
-                              <div className="lg:col-span-5 flex flex-col sm:flex-row sm:justify-end gap-2">
+                              <div className="lg:col-span-5 flex flex-col lg:items-end gap-2">
                                 {b.status === "TECHNICIAN_ASSIGNED" && (
                                   <button
                                     type="button"
                                     disabled={isBusy}
                                     onClick={() => handleJobTransition(b.id, "ON_THE_WAY")}
-                                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold cursor-pointer min-h-[44px] disabled:opacity-60"
+                                    className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold cursor-pointer min-h-[44px] disabled:opacity-60"
                                   >
                                     <LocalShippingIcon sx={{ fontSize: 16 }} />
                                     {isBusy ? "Updating..." : "Mark On The Way"}
@@ -1130,13 +1155,13 @@ export default function WorkerPortalPage() {
                                 )}
 
                                 {(b.status === "ON_THE_WAY" || b.status === "JOB_STARTED") && (
-                                  <div className="w-full sm:w-auto space-y-1">
+                                  <div className="w-full lg:w-auto space-y-1.5 lg:text-right">
                                     <p className="text-[11px] font-semibold text-ink-secondary">
                                       {b.status === "ON_THE_WAY"
-                                        ? "Ask customer for 4-digit Start OTP (shown on My Bookings)"
-                                        : "Ask customer for 4-digit End OTP (shown after work finishes)"}
+                                        ? "Ask customer for 4-digit Start OTP"
+                                        : "Ask customer for 4-digit End OTP"}
                                     </p>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center lg:justify-end gap-2">
                                       <input
                                         type="text"
                                         inputMode="numeric"
@@ -1166,7 +1191,7 @@ export default function WorkerPortalPage() {
                                           }
                                         }}
                                         placeholder="••••"
-                                        className="w-28 h-11 px-3 text-center font-mono text-base tracking-[0.2em] font-bold bg-canvas text-ink border border-line rounded-xl focus:outline-none focus:border-primary"
+                                        className="w-28 h-11 px-3 text-center font-mono text-base tracking-[0.2em] font-bold bg-canvas text-ink border border-line rounded-xl focus:outline-none focus:border-primary shrink-0"
                                       />
                                       <button
                                         type="button"
@@ -1179,7 +1204,7 @@ export default function WorkerPortalPage() {
                                               : "JOB_COMPLETED"
                                           )
                                         }
-                                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 h-11 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                                        className="flex-1 lg:flex-initial inline-flex items-center justify-center gap-1.5 px-4 h-11 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
                                       >
                                         {b.status === "ON_THE_WAY" ? (
                                           <>
@@ -1207,7 +1232,7 @@ export default function WorkerPortalPage() {
                             </div>
 
                             {rowError && (
-                              <p className="mt-2.5 text-xs font-semibold text-accent-red flex items-center gap-1">
+                              <p className="text-xs font-semibold text-accent-red flex items-center gap-1">
                                 <ErrorOutlineIcon sx={{ fontSize: 15 }} />
                                 {rowError}
                               </p>
@@ -1331,21 +1356,21 @@ export default function WorkerPortalPage() {
                         <h3 className="text-sm font-bold text-ink">
                           Verified KYC &amp; Payout
                         </h3>
-                        <div className="flex justify-between">
-                          <span className="text-ink-secondary">Aadhaar Reference</span>
-                          <span className="font-mono font-bold text-ink">
+                        <div className="flex justify-between gap-4">
+                          <span className="text-ink-secondary shrink-0">Aadhaar Reference</span>
+                          <span className="font-mono font-bold text-ink text-right break-all">
                             •••• •••• {worker.aadhaarLast4} ({worker.aadhaarDocName})
                           </span>
                         </div>
                         {worker.panMasked && (
-                          <div className="flex justify-between">
-                            <span className="text-ink-secondary">PAN Reference</span>
-                            <span className="font-mono font-bold text-ink">{worker.panMasked}</span>
+                          <div className="flex justify-between gap-4">
+                            <span className="text-ink-secondary shrink-0">PAN Reference</span>
+                            <span className="font-mono font-bold text-ink text-right">{worker.panMasked}</span>
                           </div>
                         )}
-                        <div className="flex justify-between">
-                          <span className="text-ink-secondary">Payout Account</span>
-                          <span className="font-mono font-bold text-ink">
+                        <div className="flex justify-between gap-4">
+                          <span className="text-ink-secondary shrink-0">Payout Account</span>
+                          <span className="font-mono font-bold text-ink text-right break-all">
                             {worker.upiId || `Bank ••••${worker.bankLast4} (${worker.ifscCode})`}
                           </span>
                         </div>
@@ -1384,8 +1409,18 @@ export default function WorkerPortalPage() {
         )}
       </main>
 
-      {/* Desktop website footer; hidden on mobile app views */}
+      {/* Desktop website footer; native mobile app bottom bar on phones */}
       <Footer className="hidden md:block" />
+      <PartnerBottomNav
+        mode="portal"
+        isSignedIn={Boolean(firebaseUser)}
+        hasWorker={Boolean(worker)}
+        activeTab={tab}
+        onSelectTab={setTab}
+        activeCount={activeBookings.length + availableBookings.length}
+        completedCount={completedBookings.length}
+        portalHref={pathname?.startsWith("/partner-portal") ? "/partner-portal" : "/worker"}
+      />
     </div>
   );
 }
