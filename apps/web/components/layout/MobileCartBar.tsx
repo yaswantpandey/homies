@@ -13,7 +13,7 @@ export function MobileCartBar() {
 
   const pathname = usePathname();
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
-  if (pathname === "/booking" || pathname.startsWith("/service/") || count === 0) return null;
+  if (user?.isTechnician || pathname === "/booking" || pathname.startsWith("/service/") || count === 0) return null;
 
   const price = discountedTotal(user?.membership ?? "FREE");
 

@@ -37,24 +37,43 @@ export async function GET(req: NextRequest) {
     const supabase = getSupabaseAdmin();
     if (!supabase) return NextResponse.json({ error: "Database unavailable" }, { status: 503 });
 
-    const { data: row, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", auth.principal.uid)
-      .maybeSingle();
+    const [{ data: row, error }, { data: workerRow, error: workerError }] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", auth.principal.uid).maybeSingle(),
+      supabase
+        .from("workers")
+        .select("id, kyc_status, partner_ref")
+        .eq("id", auth.principal.uid)
+        .maybeSingle(),
+    ]);
 
-    if (error) {
+    if (error || workerError) {
       return NextResponse.json({ error: "Unable to load profile" }, { status: 500 });
     }
+    const workerObj = workerRow as Record<string, unknown> | null;
+    const isTechnician = Boolean(workerObj);
+    const role = isTechnician ? "technician" : "customer";
     if (!row) {
       return NextResponse.json(
-        { success: true, profile: null },
+        { success: true, role, profile: null },
         { headers: { "Cache-Control": "private, no-store" } }
       );
     }
 
     return NextResponse.json(
-      { success: true, profile: customerProfile(row as Record<string, unknown>) },
+      {
+        success: true,
+        role,
+        profile: {
+          ...customerProfile(row as Record<string, unknown>),
+          isTechnician,
+          ...(workerObj
+            ? {
+                workerKycStatus: String(workerObj.kyc_status ?? "PENDING"),
+                workerPartnerRef: String(workerObj.partner_ref ?? ""),
+              }
+            : {}),
+        },
+      },
       { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch {

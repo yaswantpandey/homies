@@ -79,6 +79,9 @@ function buildFallbackUser(wrapped: AuthSessionUser, prev?: User | null): User {
     membership: (sameUser && prev?.membership) || "FREE",
     notifications: sameUser ? prev?.notifications : undefined,
     healthCard: sameUser ? prev?.healthCard : undefined,
+    isTechnician: sameUser ? prev?.isTechnician : undefined,
+    workerKycStatus: sameUser ? prev?.workerKycStatus : undefined,
+    workerPartnerRef: sameUser ? prev?.workerPartnerRef : undefined,
   };
 }
 
@@ -131,6 +134,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const data = await res.json();
           if (!isCurrent()) return;
           const p = data?.profile;
+          const isTech = Boolean(p?.isTechnician ?? data?.role === "technician");
+          const kycStatus =
+            p?.workerKycStatus === "VERIFIED" ||
+            p?.workerKycStatus === "REJECTED" ||
+            p?.workerKycStatus === "PENDING"
+              ? p.workerKycStatus
+              : undefined;
+          const partnerRef =
+            typeof p?.workerPartnerRef === "string" && p.workerPartnerRef
+              ? p.workerPartnerRef
+              : undefined;
+
           if (p && typeof p === "object") {
             setUser(
               {
@@ -142,11 +157,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 membership: (p.membership as MembershipTier) || baseUser.membership,
                 notifications: p.notifications ?? baseUser.notifications,
                 healthCard: (p.healthCard as HealthCardData | undefined) ?? baseUser.healthCard,
+                isTechnician: isTech,
+                workerKycStatus: kycStatus,
+                workerPartnerRef: partnerRef,
               },
               token,
               method
             );
           } else if (p === null) {
+            if (isTech) {
+              setUser({ ...baseUser, isTechnician: true }, token, method);
+            }
             // Ensure OAuth / newly registered accounts have a profile row initialized in Postgres
             await fetch("/api/profile", {
               method: "POST",

@@ -7,7 +7,7 @@ import RemoveIcon from "@mui/icons-material/Remove";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import { useLiveCatalog } from "@/lib/use-catalog";
-import { useCartStore } from "@/lib/store";
+import { useAuthStore, useCartStore } from "@/lib/store";
 import type { Service } from "@/lib/types";
 import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
@@ -15,6 +15,12 @@ export function MostBookedCarousel() {
   const { services } = useLiveCatalog();
   const popular = services.filter((s) => s.isMostBooked).slice(0, 8);
   const { items, addItem, updateQty, wishlistIds, toggleWishlist } = useCartStore();
+  const isTechnician = useAuthStore((s) => s.user?.isTechnician === true);
+  const [mounted, setMounted] = React.useState(false);
+
+  React.useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const getQty = (id: string) => items.find((i) => i.service.id === id)?.quantity ?? 0;
 
@@ -45,6 +51,7 @@ export function MostBookedCarousel() {
             service={service}
             qty={getQty(service.id)}
             wished={wishlistIds.includes(service.id)}
+            isTechnician={mounted && isTechnician}
             onAdd={() => addItem(service)}
             onInc={() => updateQty(service.id, 1)}
             onDec={() => updateQty(service.id, -1)}
@@ -60,6 +67,7 @@ function PopularServiceCard({
   service,
   qty,
   wished,
+  isTechnician,
   onAdd,
   onInc,
   onDec,
@@ -68,6 +76,7 @@ function PopularServiceCard({
   service: Service;
   qty: number;
   wished: boolean;
+  isTechnician: boolean;
   onAdd: () => void;
   onInc: () => void;
   onDec: () => void;
@@ -136,7 +145,14 @@ function PopularServiceCard({
 
       {/* Bottom Action */}
       <div className="px-3 pb-3 sm:px-3.5 sm:pb-3.5 pt-0.5">
-        {qty === 0 ? (
+        {isTechnician ? (
+          <Link
+            href="/worker"
+            className="w-full min-h-[38px] bg-elevated border border-line hover:border-primary/40 text-ink font-semibold text-xs rounded-xl inline-flex items-center justify-center transition-colors"
+          >
+            Job Portal
+          </Link>
+        ) : qty === 0 ? (
           <button
             type="button"
             onClick={onAdd}

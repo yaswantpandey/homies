@@ -22,7 +22,7 @@ import { clsx } from "clsx";
 
 import { METRO_CITIES } from "@/lib/constants";
 import { useLiveCatalog } from "@/lib/use-catalog";
-import { useCartStore } from "@/lib/store";
+import { useAuthStore, useCartStore } from "@/lib/store";
 import type { Service, ServiceReview } from "@/lib/types";
 import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
@@ -59,6 +59,7 @@ export function ServiceProductDetailClient({
   } = useCartStore();
 
   const [mounted, setMounted] = useState(false);
+  const isTechnician = useAuthStore((s) => s.user?.isTechnician === true);
   const [pinInput, setPinInput] = useState(pincode);
   const [pinStatus, setPinStatus] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -278,49 +279,66 @@ export function ServiceProductDetailClient({
 
             {/* Desktop Summary Action Card matching Screen 3 */}
             <div className="hidden lg:block p-4 rounded-2xl bg-elevated/70 border border-line space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs text-ink-secondary">
-                    {stickyCount} {stickyCount === 1 ? "service" : "services"} {qty > 0 ? "in cart" : "selected"}
+              {mounted && isTechnician ? (
+                <>
+                  <p className="text-xs font-semibold text-ink-secondary leading-relaxed">
+                    Technician Partner accounts can only accept &amp; complete jobs, not book services.
                   </p>
-                  <p className="text-lg font-extrabold text-primary">
-                    ₹{stickyPrice.toLocaleString("en-IN")}
-                  </p>
-                </div>
+                  <Link
+                    href="/worker"
+                    className="w-full min-h-[46px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 transition-colors shadow-xs"
+                  >
+                    <span>Open Job Portal</span>
+                    <ArrowForwardIcon style={{ fontSize: 17 }} />
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs text-ink-secondary">
+                        {stickyCount} {stickyCount === 1 ? "service" : "services"} {qty > 0 ? "in cart" : "selected"}
+                      </p>
+                      <p className="text-lg font-extrabold text-primary">
+                        ₹{stickyPrice.toLocaleString("en-IN")}
+                      </p>
+                    </div>
 
-                {qty > 0 && (
-                  <div className="flex items-center bg-surface border border-line rounded-xl px-1.5 py-1 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(service.id, -1)}
-                      aria-label="Decrease service quantity"
-                      className="w-8 h-8 rounded-lg hover:bg-elevated flex items-center justify-center text-ink"
-                    >
-                      <RemoveIcon style={{ fontSize: 16 }} />
-                    </button>
-                    <span className="text-sm font-bold text-ink min-w-[16px] text-center">
-                      {qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(service.id, 1)}
-                      aria-label="Increase service quantity"
-                      className="w-8 h-8 rounded-lg hover:bg-elevated flex items-center justify-center text-ink"
-                    >
-                      <AddIcon style={{ fontSize: 16 }} />
-                    </button>
+                    {qty > 0 && (
+                      <div className="flex items-center bg-surface border border-line rounded-xl px-1.5 py-1 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateQty(service.id, -1)}
+                          aria-label="Decrease service quantity"
+                          className="w-8 h-8 rounded-lg hover:bg-elevated flex items-center justify-center text-ink"
+                        >
+                          <RemoveIcon style={{ fontSize: 16 }} />
+                        </button>
+                        <span className="text-sm font-bold text-ink min-w-[16px] text-center">
+                          {qty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateQty(service.id, 1)}
+                          aria-label="Increase service quantity"
+                          className="w-8 h-8 rounded-lg hover:bg-elevated flex items-center justify-center text-ink"
+                        >
+                          <AddIcon style={{ fontSize: 16 }} />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
 
-              <button
-                type="button"
-                onClick={handleProceedToSlot}
-                className="w-full min-h-[46px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 transition-colors shadow-xs"
-              >
-                <span>Proceed to Slot</span>
-                <ArrowForwardIcon style={{ fontSize: 17 }} />
-              </button>
+                  <button
+                    type="button"
+                    onClick={handleProceedToSlot}
+                    className="w-full min-h-[46px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 transition-colors shadow-xs"
+                  >
+                    <span>Proceed to Slot</span>
+                    <ArrowForwardIcon style={{ fontSize: 17 }} />
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -604,7 +622,14 @@ export function ServiceProductDetailClient({
                       </div>
                     </Link>
                     <div className="px-3 pb-3">
-                      {simQty === 0 ? (
+                      {mounted && isTechnician ? (
+                        <Link
+                          href="/worker"
+                          className="w-full min-h-[36px] rounded-xl bg-elevated border border-line hover:border-primary/40 text-ink text-xs font-semibold inline-flex items-center justify-center transition-colors"
+                        >
+                          Job Portal
+                        </Link>
+                      ) : simQty === 0 ? (
                         <button
                           type="button"
                           onClick={() => addItem(sim)}
@@ -644,42 +669,58 @@ export function ServiceProductDetailClient({
 
       {/* Screen 3 Mobile Sticky Summary + Proceed to Slot CTA above BottomNav */}
       <div className="lg:hidden fixed bottom-[58px] left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line px-4 py-2.5 shadow-[0_-4px_16px_rgba(16,26,32,0.10)]">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-medium text-ink">
-            {stickyCount} {stickyCount === 1 ? "service" : "services"} {qty > 0 ? "added" : "selected"} ·{" "}
-            <strong className="text-sm font-extrabold text-primary">
-              ₹{stickyPrice.toLocaleString("en-IN")}
-            </strong>
-          </span>
-          {qty > 0 && (
-            <div className="flex items-center gap-1.5 bg-elevated border border-line rounded-lg px-1.5 py-0.5 text-xs font-bold text-ink">
-              <button
-                type="button"
-                onClick={() => updateQty(service.id, -1)}
-                aria-label="Decrease quantity"
-                className="w-6 h-6 flex items-center justify-center"
-              >
-                <RemoveIcon style={{ fontSize: 14 }} />
-              </button>
-              <span>{qty}</span>
-              <button
-                type="button"
-                onClick={() => updateQty(service.id, 1)}
-                aria-label="Increase quantity"
-                className="w-6 h-6 flex items-center justify-center"
-              >
-                <AddIcon style={{ fontSize: 14 }} />
-              </button>
+        {mounted && isTechnician ? (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold text-ink-secondary text-center">
+              Technician Partner accounts accept jobs only (booking disabled)
+            </p>
+            <Link
+              href="/worker"
+              className="w-full min-h-[44px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs"
+            >
+              <span>Open Technician Job Portal</span>
+            </Link>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-medium text-ink">
+                {stickyCount} {stickyCount === 1 ? "service" : "services"} {qty > 0 ? "added" : "selected"} ·{" "}
+                <strong className="text-sm font-extrabold text-primary">
+                  ₹{stickyPrice.toLocaleString("en-IN")}
+                </strong>
+              </span>
+              {qty > 0 && (
+                <div className="flex items-center gap-1.5 bg-elevated border border-line rounded-lg px-1.5 py-0.5 text-xs font-bold text-ink">
+                  <button
+                    type="button"
+                    onClick={() => updateQty(service.id, -1)}
+                    aria-label="Decrease quantity"
+                    className="w-6 h-6 flex items-center justify-center"
+                  >
+                    <RemoveIcon style={{ fontSize: 14 }} />
+                  </button>
+                  <span>{qty}</span>
+                  <button
+                    type="button"
+                    onClick={() => updateQty(service.id, 1)}
+                    aria-label="Increase quantity"
+                    className="w-6 h-6 flex items-center justify-center"
+                  >
+                    <AddIcon style={{ fontSize: 14 }} />
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={handleProceedToSlot}
-          className="w-full min-h-[44px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-transform"
-        >
-          <span>Proceed to Slot</span>
-        </button>
+            <button
+              type="button"
+              onClick={handleProceedToSlot}
+              className="w-full min-h-[44px] bg-primary-cta hover:bg-primary-deep text-white font-semibold text-sm rounded-xl flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-transform"
+            >
+              <span>Proceed to Slot</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

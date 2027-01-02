@@ -224,8 +224,13 @@ export async function POST(req: NextRequest) {
       typeof rawBase === "number" && Number.isFinite(rawBase) ? rawBase : 0;
     const rawUnitPrice = Math.max(0, Math.round(discountedPrice ?? basePrice));
 
-    const [{ data: profileRow, error: profileError }, { data: pricingRow, error: pricingError }] = await Promise.all([
+    const [
+      { data: profileRow, error: profileError },
+      { data: workerRow, error: workerError },
+      { data: pricingRow, error: pricingError },
+    ] = await Promise.all([
       supabase.from("profiles").select("membership, name, phone, account_status").eq("id", uid).maybeSingle(),
+      supabase.from("workers").select("id, kyc_status").eq("id", uid).maybeSingle(),
       supabase
         .from("platform_settings")
         .select("membership_plans, coupons")
@@ -233,8 +238,19 @@ export async function POST(req: NextRequest) {
         .maybeSingle(),
     ]);
 
-    if (profileError || pricingError) {
+    if (profileError || workerError || pricingError) {
       return NextResponse.json({ error: "Could not confirm booking details. Please retry." }, { status: 503 });
+    }
+    if (workerRow) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "TECHNICIAN_BOOKING_RESTRICTED",
+          error:
+            "Technician partner accounts can only accept and complete jobs, not book services. Use a separate customer account to place a booking.",
+        },
+        { status: 403 }
+      );
     }
     const profile = profileRow as Record<string, unknown> | null;
     if (profile?.account_status === "SUSPENDED") {

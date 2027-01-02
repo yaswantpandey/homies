@@ -105,13 +105,13 @@ export function BottomNav() {
           </span>
         </Link>
 
-        {/* 4. Bookings */}
-        <Link href="/orders" className={tabClass(isBookingsActive)}>
+        {/* 4. Bookings (or Job Portal for registered technicians) */}
+        <Link href={user?.isTechnician ? "/worker" : "/orders"} className={tabClass(isBookingsActive)}>
           <span className={pillClass(isBookingsActive)}>
             <EventNoteIcon style={{ fontSize: 20 }} />
           </span>
           <span className={clsx("text-[10px] mt-0.5 leading-none", isBookingsActive ? "font-bold text-primary" : "font-medium")}>
-            Bookings
+            {user?.isTechnician ? "Job Portal" : "Bookings"}
           </span>
         </Link>
 

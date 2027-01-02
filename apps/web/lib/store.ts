@@ -63,6 +63,7 @@ export const useCartStore = create<CartStore>()(
       couponCode: null,
 
       addItem: (service) => {
+        if (useAuthStore.getState().user?.isTechnician) return;
         const existing = get().items.find((i) => i.service.id === service.id);
         const nextSaved = get().savedForLater.filter((s) => s.id !== service.id);
         if (existing) {
@@ -101,6 +102,7 @@ export const useCartStore = create<CartStore>()(
       },
 
       moveToCart: (serviceId) => {
+        if (useAuthStore.getState().user?.isTechnician) return;
         const svc = get().savedForLater.find((s) => s.id === serviceId);
         if (!svc) return;
         get().addItem(svc);
@@ -248,8 +250,12 @@ export const useAuthStore = create<AuthStore>()(
       isLoading: false,
       loginMethod: null,
 
-      setUser: (user, token, method = "email") =>
-        set({ user, token, loginMethod: method }),
+      setUser: (user, token, method = "email") => {
+        if (user.isTechnician) {
+          useCartStore.setState({ items: [] });
+        }
+        set({ user, token, loginMethod: method });
+      },
 
       logout: () => {
         useCartStore.setState({ selectedAddress: null, sessionAddresses: [] });

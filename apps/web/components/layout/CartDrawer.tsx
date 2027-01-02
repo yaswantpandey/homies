@@ -99,9 +99,20 @@ export function CartDrawer() {
               )}
             </div>
 
-            <Button href="/booking" onClick={closeCart} fullWidth size="lg" variant="primary">
-              Proceed to Slot · ₹{total.toLocaleString("en-IN")}
-            </Button>
+            {user?.isTechnician ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold text-status-warning bg-accent-amber-light border border-[#F4B544]/35 px-3 py-2 rounded-xl">
+                  Technician Partner accounts can only accept jobs — use a separate customer account to book.
+                </p>
+                <Button href="/worker" onClick={closeCart} fullWidth size="lg" variant="primary">
+                  Open Technician Job Portal
+                </Button>
+              </div>
+            ) : (
+              <Button href="/booking" onClick={closeCart} fullWidth size="lg" variant="primary">
+                Proceed to Slot · ₹{total.toLocaleString("en-IN")}
+              </Button>
+            )}
             <p className="text-xs text-ink-secondary text-center flex items-center justify-center gap-1">
               <VerifiedIcon fontSize="inherit" className="text-primary" />
               Verified local specialists · 30-day warranty

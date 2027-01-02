@@ -12,7 +12,7 @@ import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import FavoriteIcon from "@mui/icons-material/Favorite";
 import FavoriteBorderIcon from "@mui/icons-material/FavoriteBorder";
 import type { Service } from "@/lib/types";
-import { useCartStore } from "@/lib/store";
+import { useAuthStore, useCartStore } from "@/lib/store";
 import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 
 interface ServiceCardProps {
@@ -22,6 +22,7 @@ interface ServiceCardProps {
 export function ServiceCard({ service }: ServiceCardProps) {
   const [expanded, setExpanded] = useState(false);
   const { items, addItem, updateQty, wishlistIds, toggleWishlist } = useCartStore();
+  const isTechnician = useAuthStore((s) => s.user?.isTechnician === true);
 
   const cartItem = items.find((i) => i.service.id === service.id);
   const qty = cartItem?.quantity ?? 0;
@@ -147,7 +148,14 @@ export function ServiceCard({ service }: ServiceCardProps) {
           {expanded ? <KeyboardArrowUpIcon style={{ fontSize: 16 }} /> : <KeyboardArrowDownIcon style={{ fontSize: 16 }} />}
         </button>
 
-        {qty === 0 ? (
+        {isTechnician ? (
+          <Link
+            href="/worker"
+            className="min-w-[96px] min-h-[38px] px-3.5 py-1.5 bg-elevated border border-line hover:border-primary/40 text-ink font-semibold text-xs rounded-xl inline-flex items-center justify-center transition-colors"
+          >
+            Job Portal
+          </Link>
+        ) : qty === 0 ? (
           <button
             type="button"
             onClick={() => addItem(service)}

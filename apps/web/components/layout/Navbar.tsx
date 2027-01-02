@@ -469,10 +469,10 @@ export function Navbar() {
               AI Health Card
             </Link>
             <Link
-              href="/orders"
+              href={mounted && user?.isTechnician ? "/worker" : "/orders"}
               className="hidden lg:inline-flex items-center px-2.5 py-2 text-xs font-semibold text-ink-muted hover:text-primary rounded-lg hover:bg-elevated transition-colors"
             >
-              Bookings
+              {mounted && user?.isTechnician ? "Job Portal" : "Bookings"}
             </Link>
 
             {/* Light / Dark Theme Switcher */}
@@ -505,20 +505,22 @@ export function Navbar() {
               )}
             </Link>
 
-            {/* Cart */}
-            <button
-              onClick={openCart}
-              aria-label="Open cart"
-              className="relative flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3 sm:py-2 text-ink hover:text-primary hover:bg-elevated rounded-xl text-xs font-bold transition-colors"
-            >
-              <ShoppingCartIcon style={{ fontSize: 19 }} />
-              <span className="hidden xl:inline">Cart</span>
-              {cartCount > 0 && (
-                <span className="min-w-[19px] h-[19px] px-1 bg-primary-cta text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
-                  {cartCount}
-                </span>
-              )}
-            </button>
+            {/* Cart (hidden for technicians since only customers can book services) */}
+            {!(mounted && user?.isTechnician) && (
+              <button
+                onClick={openCart}
+                aria-label="Open cart"
+                className="relative flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3 sm:py-2 text-ink hover:text-primary hover:bg-elevated rounded-xl text-xs font-bold transition-colors"
+              >
+                <ShoppingCartIcon style={{ fontSize: 19 }} />
+                <span className="hidden xl:inline">Cart</span>
+                {cartCount > 0 && (
+                  <span className="min-w-[19px] h-[19px] px-1 bg-primary-cta text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* Auth / User Profile */}
             {user ? (
@@ -554,12 +556,12 @@ export function Navbar() {
                     </div>
                     <div className="py-1">
                       <Link
-                        href="/orders"
+                        href={user.isTechnician ? "/worker" : "/orders"}
                         onClick={() => setUserMenuOpen(false)}
                         className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-ink hover:bg-elevated transition-colors"
                       >
                         <BookOnlineIcon fontSize="small" className="text-primary" />
-                        My Bookings
+                        {user.isTechnician ? "Technician Job Portal" : "My Bookings"}
                       </Link>
                       <Link
                         href="/profile"
@@ -821,8 +823,14 @@ export function Navbar() {
                       {user.email && <p className="text-xs text-ink-muted truncate">{user.email}</p>}
                     </div>
                   </div>
-                  <Button href="/orders" onClick={closeMobileMenu} fullWidth variant="outline" leftIcon={<BookOnlineIcon fontSize="small" />}>
-                    My Bookings
+                  <Button
+                    href={user.isTechnician ? "/worker" : "/orders"}
+                    onClick={closeMobileMenu}
+                    fullWidth
+                    variant="outline"
+                    leftIcon={<BookOnlineIcon fontSize="small" />}
+                  >
+                    {user.isTechnician ? "Technician Job Portal" : "My Bookings"}
                   </Button>
                   <Button
                     fullWidth

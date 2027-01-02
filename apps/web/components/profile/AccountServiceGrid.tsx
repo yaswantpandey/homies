@@ -8,7 +8,7 @@ import HandymanOutlinedIcon from "@mui/icons-material/HandymanOutlined";
 import { ServiceRatingBadge } from "@/components/services/ServiceRatingBadge";
 import { clsx } from "clsx";
 import type { Service } from "@/lib/types";
-import { useCartStore } from "@/lib/store";
+import { useAuthStore, useCartStore } from "@/lib/store";
 
 interface AccountServiceGridProps {
   services: Service[];
@@ -26,6 +26,7 @@ export function AccountServiceGrid({
   columns = 2,
 }: AccountServiceGridProps) {
   const { items, addItem, updateQty } = useCartStore();
+  const isTechnician = useAuthStore((s) => s.user?.isTechnician === true);
 
   if (services.length === 0) {
     return (
@@ -115,7 +116,14 @@ export function AccountServiceGrid({
                   )}
                 </div>
 
-                {qty === 0 ? (
+                {isTechnician ? (
+                  <Link
+                    href="/worker"
+                    className="min-h-[32px] px-3 rounded-xl bg-elevated border border-line hover:border-primary/40 text-ink text-xs font-semibold inline-flex items-center justify-center shrink-0"
+                  >
+                    Job Portal
+                  </Link>
+                ) : qty === 0 ? (
                   <button
                     type="button"
                     onClick={() => addItem(s)}

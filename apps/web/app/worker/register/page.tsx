@@ -15,7 +15,7 @@ import {
 } from "@/lib/worker-trades";
 import { METRO_CITIES } from "@/lib/constants";
 import { useLiveCatalog } from "@/lib/use-catalog";
-import { useAuthStore } from "@/lib/store";
+import { useAuthStore, useCartStore } from "@/lib/store";
 import { fetchWithRetry } from "@/lib/resilient-fetch";
 import { createIdempotencyKey, dedupeInFlight } from "@/lib/request-dedupe";
 import { isServerAuthReady, resetServerAuthCache } from "@/lib/server-health";
@@ -575,6 +575,20 @@ export default function WorkerRegisterPage() {
         setShowInlineAuth(false);
         setSubmittedWorker(data.worker);
         setExistingWorker(data.worker);
+        const authStore = useAuthStore.getState();
+        if (authStore.user && authStore.token) {
+          authStore.setUser(
+            {
+              ...authStore.user,
+              isTechnician: true,
+              workerKycStatus: data.worker.kycStatus,
+              workerPartnerRef: data.worker.partnerRef,
+            },
+            authStore.token,
+            authStore.loginMethod ?? "email"
+          );
+        }
+        useCartStore.getState().clearCart();
         setStep(3);
         scrollToForm();
       });

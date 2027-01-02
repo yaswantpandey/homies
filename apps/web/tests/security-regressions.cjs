@@ -3292,3 +3292,93 @@ test("135 worker mobile app ui: PartnerBottomNav, symmetric KPIs, segmented tabs
   assert.match(headerSrc, /md:grid-cols-\[1fr_auto_1fr\]/);
   assert.match(bottomNavSrc, /Partner Mobile Navigation/);
 });
+
+test("136 role isolation: blocks registered technicians from booking services (403) and flags technician role cleanly", async () => {
+  const supabase = createSupabaseMock({
+    platform_settings: { platform: { id: "platform", auto_assign: true, service_radius: "10" } },
+    services: { s_fan: { id: "s_fan", name: "Fan Installation", category: "electrical", base_price: 75, is_active: true } },
+    profiles: {
+      "tech-uid": { id: "tech-uid", name: "Rahul Tech", email: "rahul@example.com", membership: "FREE", account_status: "ACTIVE" },
+      "cust-uid": { id: "cust-uid", name: "Asha User", email: "asha@example.com", membership: "FREE", account_status: "ACTIVE" },
+    },
+    workers: {
+      "tech-uid": {
+        id: "tech-uid",
+        partner_ref: "HMY-PRG-TECH01",
+        name: "Rahul Tech",
+        kyc_status: "VERIFIED",
+        is_available: true,
+        primary_category: "electrical",
+        categories: ["electrical"],
+        service_pincodes: ["211001"],
+      },
+    },
+  });
+
+  const asTech = {
+    authenticate: async () => ({ principal: { uid: "tech-uid", email: "rahul@example.com", admin: false } }),
+  };
+  const asCust = {
+    authenticate: async () => ({ principal: { uid: "cust-uid", email: "asha@example.com", admin: false } }),
+  };
+
+  const techProfileApi = load("app/api/profile/route.ts", {
+    "@/lib/api-auth": asTech,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  const custProfileApi = load("app/api/profile/route.ts", {
+    "@/lib/api-auth": asCust,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  const techBookApi = load("app/api/bookings/route.ts", {
+    "@/lib/api-auth": asTech,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+  const custBookApi = load("app/api/bookings/route.ts", {
+    "@/lib/api-auth": asCust,
+    "@/lib/supabase-admin": { getSupabaseAdmin: () => supabase },
+  });
+
+  const techProfRes = await techProfileApi.GET(request({}, "Bearer tech"));
+  assert.equal(techProfRes.status, 200);
+  assert.equal(techProfRes.body.role, "technician");
+  assert.equal(techProfRes.body.profile.isTechnician, true);
+  assert.equal(techProfRes.body.profile.workerKycStatus, "VERIFIED");
+  assert.equal(techProfRes.body.profile.workerPartnerRef, "HMY-PRG-TECH01");
+
+  const custProfRes = await custProfileApi.GET(request({}, "Bearer cust"));
+  assert.equal(custProfRes.status, 200);
+  assert.equal(custProfRes.body.role, "customer");
+  assert.equal(custProfRes.body.profile.isTechnician, false);
+
+  const addr211001 = {
+    line1: "12 MG Marg",
+    latitude: 25.452,
+    longitude: 81.834,
+    pincode: "211001",
+    city: "Prayagraj",
+    state: "Uttar Pradesh",
+  };
+
+  const blocked = await techBookApi.POST(
+    request({ serviceId: "s_fan", scheduledAt: futureSlot, address: addr211001 }, "Bearer tech")
+  );
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.body.code, "TECHNICIAN_BOOKING_RESTRICTED");
+  assert.match(blocked.body.error, /Technician partner accounts/i);
+
+  const allowed = await custBookApi.POST(
+    request({ serviceId: "s_fan", scheduledAt: futureSlot, address: addr211001 }, "Bearer cust")
+  );
+  assert.equal(allowed.status, 201);
+  assert.equal(allowed.body.booking.workerId, "tech-uid");
+
+  const storeSrc = readFileSync(resolve(WEB_ROOT, "lib/store.ts"), "utf8");
+  const bookingUiSrc = readFileSync(resolve(WEB_ROOT, "app/(customer)/booking/page.tsx"), "utf8");
+  const profileUiSrc = readFileSync(resolve(WEB_ROOT, "app/(customer)/profile/page.tsx"), "utf8");
+  const cartDrawerSrc = readFileSync(resolve(WEB_ROOT, "components/layout/CartDrawer.tsx"), "utf8");
+  assert.match(storeSrc, /user\?\.isTechnician/);
+  assert.match(bookingUiSrc, /Booking Is Restricted to Customers/);
+  assert.match(profileUiSrc, /Technician Partner Account/);
+  assert.match(cartDrawerSrc, /user\?\.isTechnician/);
+});

@@ -34,6 +34,9 @@ export interface User {
   avatarUrl?: string;
   notifications?: NotificationPreferences;
   healthCard?: HealthCardData;
+  isTechnician?: boolean;
+  workerKycStatus?: "PENDING" | "VERIFIED" | "REJECTED";
+  workerPartnerRef?: string;
 }
 
 

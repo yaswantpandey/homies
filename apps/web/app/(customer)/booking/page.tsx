@@ -53,7 +53,7 @@ const PAYMENT_METHODS = [
 
 export default function BookingPage() {
   const { items, pincode, updateQty, scheduledDate, scheduledSlot, setSchedule, selectedAddress, setAddress, couponCode, setCouponCode } = useCartStore();
-  const { user } = useAuthStore();
+  const { user, signOut } = useAuthStore();
   const { membershipPlans, coupons } = useLiveCatalog();
 
   const [step, setStep] = useState<"address" | "slot" | "payment">(
@@ -279,7 +279,45 @@ export default function BookingPage() {
       </div>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
-        {!items.length && !loading ? (
+        {user?.isTechnician ? (
+          <div className="bg-surface border border-line rounded-2xl p-6 sm:p-8 text-center max-w-lg mx-auto shadow-card space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-accent-amber-light text-status-warning border border-[#F4B544]/40 flex items-center justify-center mx-auto">
+              <ShieldIcon style={{ fontSize: 28 }} />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-extrabold text-ink">
+                Booking Is Restricted to Customers
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-secondary mt-1.5 leading-relaxed">
+                This account is registered as a Homies Technician Partner
+                {user.workerPartnerRef ? ` (${user.workerPartnerRef})` : ""}. Technicians can
+                only accept and complete assigned customer jobs — use a separate customer account
+                to book home services.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-1">
+              <Link
+                href="/worker"
+                className="inline-flex items-center justify-center px-5 py-3 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
+              >
+                Open Technician Job Portal
+              </Link>
+              <Link
+                href="/profile"
+                className="inline-flex items-center justify-center px-5 py-3 rounded-xl bg-elevated border border-line hover:border-primary/40 text-ink text-xs sm:text-sm font-semibold transition-colors"
+              >
+                Back to Profile
+              </Link>
+            </div>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="text-xs font-semibold text-ink-secondary hover:text-accent-red underline"
+            >
+              Sign out to sign in with a customer account
+            </button>
+          </div>
+        ) : !items.length && !loading ? (
           <div className="bg-surface border border-line rounded-2xl p-8 text-center max-w-lg mx-auto shadow-card space-y-4">
             <div className="w-14 h-14 rounded-2xl bg-primary-tint text-primary flex items-center justify-center mx-auto">
               <ShoppingCartOutlinedIcon style={{ fontSize: 28 }} />

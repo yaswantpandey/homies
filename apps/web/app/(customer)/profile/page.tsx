@@ -941,6 +941,51 @@ export default function UserProfilePage() {
           </div>
         </section>
 
+        {/* Technician Partner Mode Banner */}
+        {user.isTechnician && (
+          <section className="rounded-2xl border border-primary/35 bg-primary-tint/55 p-4 sm:p-5 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-primary-cta text-white flex items-center justify-center shrink-0">
+                <EngineeringOutlinedIcon style={{ fontSize: 20 }} />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-sm sm:text-base font-extrabold text-ink">
+                    Technician Partner Account
+                  </h2>
+                  {user.workerPartnerRef && (
+                    <span className="font-mono text-[11px] font-bold bg-surface border border-line px-2 py-0.5 rounded text-ink">
+                      {user.workerPartnerRef}
+                    </span>
+                  )}
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-surface border border-line text-primary">
+                    KYC {user.workerKycStatus || "PENDING"}
+                  </span>
+                </div>
+                <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
+                  Technicians accept and complete jobs in the Partner Portal. Service booking is
+                  disabled on technician accounts — only customer accounts can place bookings.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href="/worker"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-primary-cta hover:bg-primary-deep text-white text-xs font-bold shadow-xs transition-colors"
+              >
+                <span>Open Job Portal</span>
+                <ArrowForwardIcon style={{ fontSize: 15 }} />
+              </Link>
+              <Link
+                href="/worker/register"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-surface border border-line hover:border-primary/40 text-ink text-xs font-semibold transition-colors"
+              >
+                <span>Edit KYC &amp; Areas</span>
+              </Link>
+            </div>
+          </section>
+        )}
+
         {/* 4 Overview Stat Tiles */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <button
@@ -975,21 +1020,38 @@ export default function UserProfilePage() {
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => openCart()}
-            className="bg-surface border border-line rounded-2xl p-4 shadow-card hover:shadow-card-hover hover:border-primary/40 transition-all text-left flex items-center justify-between gap-3"
-          >
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-ink-secondary">Service Cart</p>
-              <p className="font-display text-2xl font-extrabold text-ink mt-0.5">
-                {cartItemCount}
-              </p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0">
-              <ShoppingBagOutlinedIcon style={{ fontSize: 20 }} />
-            </div>
-          </button>
+          {user.isTechnician ? (
+            <Link
+              href="/worker"
+              className="bg-surface border border-line rounded-2xl p-4 shadow-card hover:shadow-card-hover hover:border-primary/40 transition-all text-left flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-ink-secondary">Job Portal</p>
+                <p className="font-display text-lg font-extrabold text-primary mt-1 truncate">
+                  {user.workerKycStatus || "Active"}
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0">
+                <EngineeringOutlinedIcon style={{ fontSize: 20 }} />
+              </div>
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openCart()}
+              className="bg-surface border border-line rounded-2xl p-4 shadow-card hover:shadow-card-hover hover:border-primary/40 transition-all text-left flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-ink-secondary">Service Cart</p>
+                <p className="font-display text-2xl font-extrabold text-ink mt-0.5">
+                  {cartItemCount}
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-primary-tint text-primary flex items-center justify-center shrink-0">
+                <ShoppingBagOutlinedIcon style={{ fontSize: 20 }} />
+              </div>
+            </button>
+          )}
 
           <button
             type="button"
@@ -1273,12 +1335,12 @@ export default function UserProfilePage() {
               </Link>
 
               <Link
-                href="/worker/register"
+                href={user.isTechnician ? "/worker" : "/worker/register"}
                 className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-elevated transition-colors text-xs font-semibold text-ink"
               >
                 <span className="flex items-center gap-2.5">
                   <EngineeringOutlinedIcon className="text-primary" style={{ fontSize: 18 }} />
-                  Join as Technician Partner
+                  {user.isTechnician ? "Open Technician Job Portal" : "Join as Technician Partner"}
                 </span>
                 <ArrowForwardIcon className="text-ink-secondary" style={{ fontSize: 15 }} />
               </Link>
